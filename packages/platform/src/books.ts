@@ -42,6 +42,8 @@ export interface BookSource {
   table(gameId: string, mode: Mode, variant: string): Promise<ModeTable | undefined>;
   /** the event stream of one book, for replays */
   book(gameId: string, mode: Mode, variant: string, id: number): Promise<unknown | undefined>;
+  /** a mode's total weight without loading its table (opening a game) */
+  total?(gameId: string, mode: Mode, variant: string): Promise<number | undefined>;
 }
 
 /** Demo data shape the game clients already ship (books + weights per mode). */

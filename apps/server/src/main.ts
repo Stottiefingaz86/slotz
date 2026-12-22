@@ -57,7 +57,8 @@ if (DATABASE_URL) {
   const pool = new pg.Pool({ connectionString: dbUrl, max: Number(process.env.PG_POOL ?? 20), ssl: wantsTls ? (ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false }) : undefined });
   store = await new PgStore(pool).init();
 } else store = new SqliteStore(join(DATA_DIR, 'rgs.sqlite'));
-const books = new BuildBookSource(GAMES_DIR, join(DATA_DIR, 'books-cache'));
+// books unpacked at build time (Dockerfile: BOOKS_CACHE), else unpacked here on first use
+const books = new BuildBookSource(GAMES_DIR, process.env.BOOKS_CACHE ? resolve(process.env.BOOKS_CACHE) : join(DATA_DIR, 'books-cache'));
 // account calls from the lobby carry the player's session key; SESSION_SECRET signs them (one is kept in settings if unset)
 const list = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const platform = new Platform({

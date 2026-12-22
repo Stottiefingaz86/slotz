@@ -24,10 +24,12 @@ RUN bash tools/platform/build.sh
 # the slots' maths (lookup tables and books, from each game's spec): not kept in git, so built here. The seeds are fixed,
 # so every build gives the same tables (the PAR sheets match). About 90 seconds.
 RUN for d in games/*/; do if [ -f "$d/spec.ts" ]; then npx tsx packages/math/src/cli/build.ts "$d" || exit 1; fi; done
+# every game's books unpacked now, so a new deploy never makes a player's first spin wait for it
+RUN npx tsx tools/platform/unpack-books.ts games /app/books-cache
 
 FROM node:24-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/apps/web/dist GAMES_DIR=/app/games MOCK_OPERATOR=off
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/app/apps/web/dist GAMES_DIR=/app/games MOCK_OPERATOR=off BOOKS_CACHE=/app/books-cache
 COPY --from=build /app/package.json /app/package-lock.json /app/tsconfig.base.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages ./packages
@@ -35,6 +37,7 @@ COPY --from=build /app/apps/server ./apps/server
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 COPY --from=build /app/apps/web/public/catalogue.json ./apps/web/public/catalogue.json
 COPY --from=build /app/games ./games
+COPY --from=build --chown=node:node /app/books-cache ./books-cache
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8080

@@ -6773,7 +6773,8 @@ export class Platform {
     const balance = s.mode === 'fun' ? s.funBalance! : await this.wallet(op).balance(op, p, s.currency);
     const cfg = this.gameCfg(op, game);
     const modeIds = BOOKLESS_MECHANICS.includes(game.mechanic) ? [] : game.modes?.length ? game.modes : ['base', 'bonusBuy'];
-    const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
+    // only the totals: a mode's whole table loads when it's first played, not when the game opens
+    const totals = Object.fromEntries(await Promise.all(modeIds.map(async (m) => [m, this.books.total ? await this.books.total(game.id, m, s.rtpVariant) : (await this.books.table(game.id, m, s.rtpVariant))?.total] as const)));
     return {
       session: { id: s.id, mode: s.mode, currency: s.currency, lobbyUrl: s.lobbyUrl },
       betLevels: await this.betLevels(op, s.currency),

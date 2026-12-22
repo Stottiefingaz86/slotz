@@ -3798,7 +3798,8 @@ const zapAll = (root: ParentNode = document) => root.querySelectorAll<HTMLElemen
 function boostCard(b: LobbyBoost) {
   const live = boostLive(b);
   // the same as the boost pop-up's header: holographic sticker, the name big, the clock, X2 on the art, and a storm
-  return `<article class="gbn-card gbn-boost bst-card k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}: ${esc(boostLine(b))}">
+  // every boost banner gets the storm, coming up or running: the card we built for the supercharged rakeback
+  return `<article class="gbn-card gbn-boost bst-card k-${b.kind}" data-storm="1" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}: ${esc(boostLine(b))}">
     <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async"><i class="bst-shade" aria-hidden="true"></i>${boostX(b)}
     <div class="bst-copy"><span class="ob-sticker">${stickerBolt()}${live ? `${boostKindL(b)} supercharged` : b.repeat ? `${boostKindL(b)} · ${esc(boostSchedule(b).split(',')[0]!)}` : `${boostKindL(b)} · coming up`}</span>
       <b class="bst-title">${esc(b.name)}</b>
