@@ -3021,3 +3021,7 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-hero, .sw-card.boosted .sw-hero { background: none; overflow: visible; }
 .sw-card .sw-hero > .gbn-holo, .sw-card .sw-hero > .gbn-glare { bottom: auto; height: 1200px; border-radius: 0; }
 .sw-card .sw-glow { display: none; }
+/* the ticket's foil, toned down now it covers the whole ticket: a faint sheen, a soft glare */
+.sw-card .sw-hero > .gbn-glare { opacity: .45; }
+.sw-card .sw-hero > .gbn-holo { opacity: .035; }
+.sw-card:hover .sw-hero > .gbn-holo { opacity: .06; }
