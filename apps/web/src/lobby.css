@@ -6897,3 +6897,15 @@ body.page-sports .m-backrow { display: none; }
 /* the empty search's sports: a live dot by "Live now"; the game rows below keep their own spacing */
 .sx-ldot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: #ff5a5f; vertical-align: 1px; }
 .sx-home .sx-h { color: var(--text); font-size: 16px; font-weight: 800; }
+/* welcome back: the casino sub-nav's grey tab bar (pill, --s1 with --s3 for the picked tab) and the purple primary button */
+.ci-tabs { padding: 6px; border-radius: 999px; background: var(--s1); }
+.ci-tabs button { border-radius: 999px; color: var(--text-2); }
+.ci-tabs button:hover { background: var(--s2); color: var(--text); }
+.ci-tabs button.on { background: var(--s3); color: var(--text); }
+.ci-tabs button.on em { background: rgba(255, 255, 255, 0.14); }
+.ci-go { background: var(--acc); color: #fff; transition: filter 150ms; }
+.ci-go:hover { filter: brightness(1.08); }
+/* the pop-up's panel is already --s1, so the track steps up one shade to read like the sub-nav does on the page */
+.ci-tabs { background: var(--s2); }
+.ci-tabs button:hover { background: rgba(255, 255, 255, 0.05); }
+.ci-tabs button.on { background: var(--s3); }
