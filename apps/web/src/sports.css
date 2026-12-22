@@ -2548,3 +2548,95 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
    Sort, still open over everything) */
 .sb-srw, .sb-evw { transform: translateZ(0); will-change: transform; }
 .sb-srw { z-index: 22; } .sb-evw { z-index: 21; }
+
+/* ---------------------------------------------------------------- My Bets: filter bar and the bet as a wallet pass */
+.sb-bf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 12px; }
+.sb-bfs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--muted); }
+.sb-bfr { display: flex; gap: 6px; flex: none; }
+.sb-bfw { position: relative; }
+.sb-bfb { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px 0 11px; border: 0; border-radius: 10px; background: #20262c; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; }
+.sb-bfb:hover { background: #2a3138; color: var(--text); }
+.sb-bfb svg { width: 16px; height: 16px; }
+.sb-bfb.set { color: var(--text); }
+.sb-bfb i { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e8ecf0; color: #12161a; font-style: normal; font-size: 11px; font-weight: 800; }
+.sb-btr .ch .ic { transform: none !important; }
+/* the Filter pop-up */
+.modal-panel.fb-panel { width: min(420px, calc(100% - 24px)); text-align: left; }
+.sb-fpop { align-items: stretch; gap: 16px; }
+.sb-fpop h2 { margin: 0; font-size: 20px; }
+.fb-sec { display: flex; flex-direction: column; gap: 10px; }
+.fb-sec > small { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fb-chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #232a31; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.fb-chip:hover { color: var(--text); background: #2a3138; }
+.fb-chip .ic, .fb-chip svg { width: 15px; height: 15px; }
+.fb-chip.on { background: #e8ecf0; color: #12161a; }
+.sb-fpop .lo-btns { margin-top: 4px; }
+/* stats: one compact strip on phones, not four cards */
+@media (max-width: 767px) {
+  .sb-bstats { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 0 !important; padding: 12px 6px; border-radius: 16px; background: #1b2025; }
+  .sb-bstats > div { padding: 0 8px !important; background: none !important; border-radius: 0 !important; min-height: 0 !important; box-shadow: none !important; }
+  .sb-bstats > div + div { border-left: 1px solid rgba(255, 255, 255, .06); }
+  .sb-bstats small { font-size: 11.5px !important; }
+  .sb-bstats b { font-size: 15px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* the ticket: a pop-up of its own (the ticket is the card), the actions under it */
+.modal-panel.wpm-panel { width: min(400px, calc(100% - 24px)); padding: 0; background: none; border: 0; box-shadow: none; text-align: left; }
+.wpm-panel > .modal-x, .wpm-panel > .sheet-grip { display: none; }
+.wpm-b { max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 22px; }
+.wpm-b::-webkit-scrollbar { display: none; }
+.wpm-acts { margin-top: 10px; }
+.wp { border-radius: 22px; background: #20262c; overflow: hidden; }
+.wp-top { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 20px; color: #12161a; background: linear-gradient(115deg, #eef1f5, #d7dce3); }
+.wp-top > span { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.wp-k { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wp-k small { font-size: 12.5px; font-weight: 800; color: rgba(18, 22, 26, .6); }
+.wp-top b { font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.wp-st { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; background: #15191d; color: #e8ecf0; font-style: normal; font-size: 11.5px; font-weight: 800; }
+.wp-st i { width: 6px; height: 6px; border-radius: 50%; background: #ff5a5f; }
+.wp-st.won { color: var(--win, #3ddc84); }
+.wp-st.open { color: #f5c451; }
+.wp-boost { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: #15191d; color: #f3f5f7; font-size: 12px; font-weight: 800; }
+.wp-boost svg { width: 14px; height: 14px; }
+.wp-x { position: relative; align-self: flex-start; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(18, 22, 26, .1); color: #12161a; cursor: pointer; }
+.wp-x:hover { background: rgba(18, 22, 26, .18); }
+.wp-x .ic, .wp-x svg { width: 15px; height: 15px; }
+.wp.won .wp-top { background: linear-gradient(115deg, #e6fbef, #bfe9d0); }
+.wp.lost .wp-top { background: linear-gradient(115deg, #d9dde2, #b9c0c8); }
+.wp-legs { list-style: none; margin: 0; padding: 6px 20px; }
+.wl { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 0; }
+.wl + .wl { border-top: 1px solid rgba(255, 255, 255, .05); }
+.wl[data-view] { cursor: pointer; }
+.wl[data-view]:hover b { text-decoration: none; color: #fff; }
+.wl > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wl b { font-size: 14.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl small { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.wl small > span + span::before { content: '·'; margin-right: 6px; color: rgba(240, 242, 244, .3); }
+.wl small .sc { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
+.wl-live { display: inline-flex; align-items: center; gap: 5px; color: #ff6b6e; font-weight: 700; }
+.wl-live i { width: 6px; height: 6px; border-radius: 50%; background: #ff5a5f; }
+.wl em { font-style: normal; font-size: 14px; font-weight: 800; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.wl .lg-r.tm { box-shadow: none; background: none; }
+.wl > .lg-r { position: relative; display: grid !important; place-items: center; width: 22px !important; height: 22px !important; padding: 0 !important; margin: 0 !important; }
+.wl .lg-r .sb-bd { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; width: 22px !important; height: 22px !important; font-size: 7px; }
+.wl.won .lg-r { background: var(--win, #3ddc84); color: #0e1a12; box-shadow: none; }
+.wl.lost .lg-r { background: #ef5d5e; color: #fff; box-shadow: none; }
+.wl.lost b { color: var(--text-2); }
+.wp-tear { position: relative; height: 0; margin: 4px 0; border-top: 2px dashed rgba(255, 255, 255, .12); }
+.wp-tear::before, .wp-tear::after { content: ''; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: rgba(9, 11, 13, .82); }
+.wp-tear::before { left: -10px; } .wp-tear::after { right: -10px; }
+.wp-sum { display: flex; justify-content: space-between; align-items: flex-end; padding: 12px 20px 2px; }
+.wp-sum span { display: flex; flex-direction: column; gap: 2px; }
+.wp-sum span.w { align-items: flex-end; }
+.wp-sum small { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.wp-sum b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wp-sum .w b { font-size: 24px; font-weight: 900; color: var(--win, #3ddc84); }
+.wp-sum .w.z b { color: var(--text-2); }
+.wp .wp-cash { display: flex; justify-content: center; align-items: center; height: 44px; margin: 12px 20px 0; width: calc(100% - 40px); }
+/* the code strip, like a wallet pass: dark bars on a light card */
+.wp-code { display: flex; flex-direction: column; align-items: center; gap: 7px; margin: 14px 20px 20px; padding: 12px 14px 10px; border-radius: 14px; background: #eef1f5; }
+.wp-bars { display: flex; align-items: stretch; justify-content: center; gap: 2px; height: 34px; width: 100%; }
+.wp-bars i { background: #12161a; border-radius: 1px; }
+.wp-code small { display: flex; justify-content: space-between; width: 100%; gap: 10px; font-size: 11.5px; font-weight: 700; color: rgba(18, 22, 26, .7); font-variant-numeric: tabular-nums; }
+.wp-code small span:first-child { font-weight: 800; color: #12161a; letter-spacing: .03em; }
