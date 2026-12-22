@@ -954,31 +954,147 @@ function boostCard(b: FeedBoost) {
     <b class="sb-btitle">${c.esc(b.pick)}</b><small class="sb-bsub">${c.esc(b.title)}</small>
     <button type="button" class="sb-bbtn${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><s>${odds(b.was)}</s>${c.svg('chev', 'ic')}<b>${odds(b.price)}</b></button></article>`;
 }
-/** ready-made parlays from the board: today's favourites, the closest calls, an underdog trio */
-type Parlay = { id: string; name: string; legs: { f: FeedFixture; o: FeedOutcome; mid: string }[] };
+/** ready-made parlays from the board. Each has a kind (what it backs), the sports and leagues it covers and when it
+ *  starts, so the Parlays page can filter and sort them: favourites, underdogs, close calls, a league's best,
+ *  goals and points, and same game parlays (SGP bundles) priced the way the slip prices them */
+type PKind = 'fav' | 'dog' | 'close' | 'total' | 'sgp';
+type PLeg = { f: FeedFixture; o: FeedOutcome; mid: string; t?: string };
+type Parlay = { id: string; name: string; kind: PKind; sport: string; leagues: string[]; start: number; dec: number; legs: PLeg[] };
+const P_KINDS: [PKind | 'all', string][] = [['all', 'All parlays'], ['fav', 'Favourites'], ['dog', 'Underdogs'], ['sgp', 'Same Game'], ['total', 'Goals & points'], ['close', 'Close calls']];
+type PSort = 'top' | 'pays' | 'safe' | 'soon';
+const P_SORTS: [PSort, string][] = [['top', 'Most popular'], ['pays', 'Biggest payout'], ['safe', 'Shortest odds'], ['soon', 'Starting soonest']];
+let parView = keep.get<{ kind: PKind | 'all'; sport: string; league: string; sort: PSort }>('parView', { kind: 'all', sport: 'all', league: 'all', sort: 'top' });
+function sgpLegs(f: FeedFixture): { name: string; legs: PLeg[] }[] {
+  if (f.status === 'final' || f.sport === 'mma' || f.sport === 'esports') return [];
+  const m = (id: string) => f.markets.find((x) => x.id === id && !x.suspended);
+  const soc = f.sport === 'soccer';
+  const win = soc ? m('1x2') : m('ml'), sp = m('spread'), to = m('total'), bt = m('btts');
+  if (!win || !to) return [];
+  const fav = soc ? ((f.chance[0] ?? 0) >= (f.chance[2] ?? 0) ? 0 : 2) : (f.chance[0] ?? 0) >= (f.chance[1] ?? 0) ? 0 : 1;
+  const dog = soc ? (fav === 0 ? 2 : 0) : 1 - fav;
+  const favT = fav === 0 ? f.home : f.away, dogT = dog === 0 ? f.home : f.away;
+  const favSp = sp?.outcomes.find((o) => o.id.endsWith(fav === 0 ? ':h' : ':a'));
+  const L = (mk: FeedMarket | undefined, o: FeedOutcome | undefined, t: string): PLeg | null => (mk && o ? { f, o, mid: mk.id, t } : null);
+  const ideas: { name: string; legs: (PLeg | null)[] }[] = soc
+    ? [
+        { name: `${favT.short} win, goals`, legs: [L(win, win.outcomes[fav], `${favT.short} to win`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line} goals`)] },
+        { name: 'Goals at both ends', legs: [L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line} goals`), L(bt, bt?.outcomes[0], 'Both teams score')] },
+        { name: `${dogT.short} upset`, legs: [L(win, win.outcomes[dog], `${dogT.short} to win`), L(bt, bt?.outcomes[0], 'Both teams score')] },
+      ]
+    : [
+        { name: `${favT.short} roll`, legs: [L(win, win.outcomes[fav], `${favT.short} win`), L(sp, favSp, `${favT.short} ${favSp && favSp.line! > 0 ? '+' : ''}${favSp?.line}`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
+        { name: 'Grind it out', legs: [L(win, win.outcomes[fav], `${favT.short} win`), L(to, to.outcomes[1], `Under ${to.outcomes[1]!.line}`)] },
+        { name: `${dogT.short} shock`, legs: [L(win, win.outcomes[dog], `${dogT.short} win`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
+      ];
+  return ideas.map((i) => ({ ...i, legs: i.legs.filter((x): x is PLeg => !!x) })).filter((i) => i.legs.length >= 2);
+}
 function parlaysOf(sport?: string, league?: string): Parlay[] {
   const winOf = (f: FeedFixture) => f.markets.find((m) => m.id === 'ml' || m.id === '1x2');
-  // only games with a winner price to pick (a game with just a spread can't be a leg here)
+  // games with a winner price to pick, starting in the next two days
   const fs = fixtures().filter((f) => f.status === 'upcoming' && (!sport || f.sport === sport) && (!league || f.league === league) && f.start - simNow() < 48 * 3_600_000 && (winOf(f)?.outcomes.filter((o) => !o.id.endsWith(':d')).length ?? 0) >= 2);
-  const legs = (pick: (f: FeedFixture) => FeedOutcome | undefined, list: FeedFixture[]) => list.map((f) => ({ f, o: pick(f)!, mid: winOf(f)?.id ?? 'ml' })).filter((l) => l.o);
   const sides = (f: FeedFixture) => [...(winOf(f)?.outcomes ?? [])].filter((o) => !o.id.endsWith(':d'));
   const fav = (f: FeedFixture) => sides(f).sort((a, b) => b.chance - a.chance)[0];
   const dog = (f: FeedFixture) => sides(f).sort((a, b) => a.chance - b.chance)[0];
+  const legs = (pick: (f: FeedFixture) => FeedOutcome | undefined, list: FeedFixture[]) => list.map((f) => ({ f, o: pick(f)!, mid: winOf(f)?.id ?? 'ml' })).filter((l) => l.o);
+  const out: Parlay[] = [];
+  const seen = new Set<string>();
+  const add = (id: string, name: string, kind: PKind, ls: PLeg[], sgp = false) => {
+    if (ls.length < 2) return;
+    const sig = ls.map((l) => pickKey(l.f.id, l.o.id)).sort().join(',');
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    const d = ls.reduce((a, l) => a * dec(l.o.price), 1) * (sgp ? SGP_CUT ** (ls.length - 1) : 1);
+    const sp = [...new Set(ls.map((l) => l.f.sport))];
+    out.push({ id, name, kind, sport: sp.length === 1 ? sp[0]! : 'mixed', leagues: [...new Set(ls.map((l) => l.f.league))], start: Math.min(...ls.map((l) => l.f.start)), dec: d, legs: ls });
+  };
   const byFav = [...fs].sort((a, b) => (fav(b)?.chance ?? 0) - (fav(a)?.chance ?? 0));
   const close = [...fs].sort((a, b) => Math.abs((fav(a)?.chance ?? 1) - 0.5) - Math.abs((fav(b)?.chance ?? 1) - 0.5));
-  const out: Parlay[] = [];
-  if (byFav.length >= 3) out.push({ id: 'favs', name: 'Favourites to win', legs: legs(fav, byFav.slice(0, 3)) });
-  if (close.length >= 3) out.push({ id: 'close', name: 'Coin-flip trio', legs: legs(fav, close.slice(0, 3)) });
   const dogs = fs.filter((f) => { const o = dog(f); return !!o && o.price >= 120 && o.price <= 260; });
-  if (dogs.length >= 3) out.push({ id: 'dogs', name: 'Underdogs bite', legs: legs(dog, dogs.slice(0, 3)) });
-  return out.filter((p) => p.legs.length >= 2);
+  const longs = fs.filter((f) => { const o = dog(f); return !!o && o.price > 260 && o.price <= 600; });
+  // across everything
+  add('favs', 'Favourites to win', 'fav', legs(fav, byFav.slice(0, 3)));
+  add('banker', 'Banker four', 'fav', legs(fav, byFav.slice(3, 7)));
+  add('close', 'Coin-flip trio', 'close', legs(fav, close.slice(0, 3)));
+  add('close4', 'Too close to call', 'close', legs(dog, close.slice(3, 7)));
+  add('dogs', 'Underdogs bite', 'dog', legs(dog, dogs.slice(0, 3)));
+  add('dogs2', 'Upset double', 'dog', legs(dog, dogs.slice(3, 5)));
+  add('long', 'Longshot treble', 'dog', legs(dog, longs.slice(0, 3)));
+  // each league's best: its favourites, and its underdogs when there are enough
+  const lgs = [...new Set(fs.map((f) => f.league))];
+  for (const id of lgs) {
+    const here = fs.filter((f) => f.league === id);
+    if (here.length < 2) continue;
+    const name = leagueOf(id)?.short ?? leagueOf(id)?.name ?? id;
+    const hf = [...here].sort((a, b) => (fav(b)?.chance ?? 0) - (fav(a)?.chance ?? 0));
+    add(`lg-${id}-fav`, `${name} favourites`, 'fav', legs(fav, hf.slice(0, here.length >= 3 ? 3 : 2)));
+    const hd = here.filter((f) => { const o = dog(f); return !!o && o.price >= 120 && o.price <= 400; });
+    add(`lg-${id}-dog`, `${name} underdogs`, 'dog', legs(dog, hd.slice(0, 3)));
+  }
+  // goals and points: the overs across one sport's games
+  for (const sp of [...new Set(fs.map((f) => f.sport))]) {
+    const over = fs.filter((f) => f.sport === sp).map((f) => { const to = f.markets.find((m) => m.id === 'total' && !m.suspended); const o = to?.outcomes.find((x) => x.id.endsWith(':o')); return to && o ? { f, o, mid: to.id, t: `Over ${o.line} · ${f.home.short} v ${f.away.short}` } : null; }).filter((x): x is PLeg & { t: string } => !!x);
+    const under = fs.filter((f) => f.sport === sp).map((f) => { const to = f.markets.find((m) => m.id === 'total' && !m.suspended); const o = to?.outcomes.find((x) => x.id.endsWith(':u')); return to && o ? { f, o, mid: to.id, t: `Under ${o.line} · ${f.home.short} v ${f.away.short}` } : null; }).filter((x): x is PLeg & { t: string } => !!x);
+    const nm = SPORT_NAME[sp] ?? sp;
+    add(`over-${sp}`, sp === 'soccer' ? 'Goals galore' : sp === 'hockey' ? 'Hockey goal fest' : `${nm} points party`, 'total', over.slice(0, 3));
+    add(`under-${sp}`, sp === 'soccer' ? 'Tight games' : `${nm}: defence wins`, 'total', under.slice(0, 3));
+  }
+  // SGP bundles: a same game parlay for each of the next games (the biggest first)
+  for (const f of [...fs].sort((a, b) => a.start - b.start).slice(0, 12)) {
+    const ideas = sgpLegs(f);
+    ideas.slice(0, 2).forEach((i, k) => add(`sgp-${f.id}-${k}`, i.name, 'sgp', i.legs, true));
+  }
+  return out;
 }
+const PAR_LEG_ICON = (l: PLeg) => (l.o.id.endsWith(':h') ? badge(l.f.home, 'sm') : l.o.id.endsWith(':a') ? badge(l.f.away, 'sm') : `<i class="sb-par-ic">${c.svg(SPORT_ICON[l.f.sport] ?? 'sports')}</i>`);
 function parlayCard(p: Parlay) {
-  const d = p.legs.reduce((a, l) => a * l.o.dec, 1);
   const allIn = p.legs.every((l) => inSlip(pickKey(l.f.id, l.o.id)));
-  const rows = p.legs.map((l) => `<li>${badge(l.o.id.endsWith(':h') ? l.f.home : l.f.away, 'sm')}<span><b>${c.esc(l.o.label)}</b><small>${c.esc(title(l.f, false))}</small></span><em>${odds(l.o.price)}</em></li>`).join('');
-  return `<article class="sb-par2 sb-lit"><div class="sb-bmeta"><span class="sb-tag">${PARLAY_SVG}${p.legs.length}-leg parlay</span><small>${asOdds(d)}</small></div><b class="sb-btitle">${c.esc(p.name)}</b><ol>${rows}</ol>
-    <footer><span class="sb-pays">$10 pays <b>${usd(10 * d)}</b></span><button type="button" class="sb-padd${allIn ? ' on' : ''}" data-sb-parlay="${c.esc(p.legs.map((l) => pickKey(l.f.id, l.o.id)).join(','))}">${allIn ? `${c.svg('check')}Added` : `Add ${p.legs.length} legs`}</button></footer></article>`;
+  const sgp = p.kind === 'sgp';
+  const rows = p.legs.map((l) => `<li>${PAR_LEG_ICON(l)}<span><b>${c.esc(l.t ?? l.o.label)}</b><small>${c.esc(sgp ? l.f.markets.find((m) => m.id === l.mid)?.name ?? '' : title(l.f, false))}</small></span><em>${odds(l.o.price)}</em></li>`).join('');
+  const tag = sgp ? `<span class="sb-tag"><span class="bs-sgpt" style="${foilAt(12)}">SGP</span>${c.esc(title(p.legs[0]!.f, false))}</span>` : `<span class="sb-tag">${PARLAY_SVG}${p.legs.length}-leg parlay</span>`;
+  return `<article class="sb-par2 sb-lit${sgp ? ' sgp' : ''}"><div class="sb-bmeta">${tag}<small>${asOdds(p.dec)}</small></div><b class="sb-btitle">${c.esc(p.name)}</b><ol>${rows}</ol>
+    <footer><span class="sb-pays">$10 pays <b>${usd(10 * p.dec)}</b></span><button type="button" class="sb-padd${allIn ? ' on' : ''}" data-sb-parlay="${c.esc(p.legs.map((l) => pickKey(l.f.id, l.o.id)).join(','))}">${allIn ? `${c.svg('check')}Added` : `Add ${p.legs.length} legs`}</button></footer></article>`;
+}
+/** the Parlays page (all sports, or one sport's tab): the same quiet bar as My Bets, Filter and Sort */
+function parlaysPage(sport?: string, league?: string) {
+  const all = parlaysOf(sport, league);
+  if (!all.length) return empty('No parlays right now', 'Parlays appear once a few games are scheduled.');
+  const sp = sport ? 'all' : parView.sport, lg = league ? 'all' : parView.league;
+  const sorts: Record<PSort, (a: Parlay, b: Parlay) => number> = { top: () => 0, pays: (a, b) => b.dec - a.dec, safe: (a, b) => a.dec - b.dec, soon: (a, b) => a.start - b.start };
+  const list = all
+    .filter((p) => parView.kind === 'all' || p.kind === parView.kind)
+    .filter((p) => sp === 'all' || p.sport === sp || p.legs.some((l) => l.f.sport === sp))
+    .filter((p) => lg === 'all' || p.leagues.includes(lg))
+    .sort(sorts[parView.sort] ?? sorts.top);
+  const on = (parView.kind !== 'all' ? 1 : 0) + (sp !== 'all' ? 1 : 0) + (lg !== 'all' ? 1 : 0);
+  const what = [parView.kind !== 'all' ? P_KINDS.find((x) => x[0] === parView.kind)![1] : '', sp !== 'all' ? SPORT_NAME[sp] ?? sp : '', lg !== 'all' ? leagueOf(lg)?.short ?? lg : ''].filter(Boolean).join(', ');
+  const bar = `<div class="sb-bf"><span class="sb-bfs">${list.length} parlay${list.length === 1 ? '' : 's'}${what ? ` · ${c.esc(what)}` : ''}</span><div class="sb-bfr">
+    <button type="button" class="sb-bfb${on ? ' set' : ''}" data-sb-pfpop="${c.esc(sport ?? '')}|${c.esc(league ?? '')}" aria-haspopup="dialog">${FILTER_SVG}<span>Filter</span>${on ? `<i>${on}</i>` : ''}</button>
+    <span class="sb-sortw sb-bfw"><button type="button" class="sb-bfb${parView.sort !== 'top' ? ' set' : ''}" data-sb-bfb="psort" aria-haspopup="menu">${SORT_SVG}<span>Sort</span></button><span class="sb-sortm" data-sb-bfm="psort" hidden role="menu">${P_SORTS.map(([v, l]) => `<button type="button" role="menuitemradio" aria-checked="${v === parView.sort}" data-sb-bf="psort:${v}">${l}${v === parView.sort ? c.svg('check') : ''}</button>`).join('')}</span></span>
+  </div></div>`;
+  return `${bar}${list.length ? `<div class="sb-grid3">${list.map(parlayCard).join('')}</div>` : `<div class="rt-empty"><b>No parlays match these filters</b><p>Try another type, sport or league.</p><button type="button" class="sb-btn" data-sb-pfclear>Show all parlays</button></div>`}`;
+}
+let pDraft = { kind: 'all' as PKind | 'all', sport: 'all', league: 'all' };
+let pClose: (() => void) | null = null;
+function parFilterHtml(sport: string, league: string) {
+  const all = parlaysOf(sport || undefined, league || undefined);
+  const chip = (k: string, v: string, label: string, ic = '') => `<button type="button" class="fb-chip${(pDraft as Record<string, string>)[k] === v ? ' on' : ''}" data-sb-pfd="${k}:${c.esc(v)}">${ic}${c.esc(label)}</button>`;
+  const sports = [...new Set(all.flatMap((p) => p.legs.map((l) => l.f.sport)))];
+  const leagues = [...new Set(all.flatMap((p) => p.leagues))].filter((id) => pDraft.sport === 'all' || leagueOf(id)?.sport === pDraft.sport);
+  return `<div class="lo sb-fpop"><h2>Filter parlays</h2>
+    <div class="fb-sec"><small>Type</small><div class="fb-chips">${P_KINDS.filter(([k]) => k === 'all' || all.some((p) => p.kind === k)).map(([k, l]) => chip('kind', k, l)).join('')}</div></div>
+    ${sport ? '' : `<div class="fb-sec"><small>Sport</small><div class="fb-chips" data-pf-sports>${chip('sport', 'all', 'All sports')}${sports.map((x) => chip('sport', x, SPORT_NAME[x] ?? x, c.svg(SPORT_ICON[x] ?? 'sports'))).join('')}</div></div>`}
+    ${league || leagues.length < 2 ? '' : `<div class="fb-sec"><small>League</small><div class="fb-chips">${chip('league', 'all', 'All leagues')}${leagues.map((id) => { const lg = leagueOf(id); return chip('league', id, lg?.short ?? lg?.name ?? id); }).join('')}</div></div>`}
+    <div class="lo-btns"><button type="button" class="lo-cancel" data-sb-pfclear>Clear</button><button type="button" class="lo-go" data-sb-pfgo>Show parlays</button></div></div>`;
+}
+let pFor = '';
+function openParFilter(at: string) {
+  if (!c.modal) return;
+  pFor = at;
+  pDraft = { kind: parView.kind, sport: parView.sport, league: parView.league };
+  const [sp, lg] = at.split('|') as [string, string];
+  const { panel, close } = c.modal(parFilterHtml(sp, lg), { onClose: () => (pClose = null) });
+  panel.classList.add('lo-panel', 'fb-panel');
+  pClose = close;
 }
 /** the rail's tiles: odds boosts, parlays, what's live */
 function railTiles(sport?: string, league?: string) {
@@ -1296,28 +1412,9 @@ const PLAYS: Record<string, string[]> = {
 };
 /** ready-made same game parlays for one game: the favourite with goals or points, the upset, the close game */
 function sgpIdeas(f: FeedFixture) {
-  if (f.status === 'final' || f.sport === 'mma' || f.sport === 'esports') return '';
-  const m = (id: string) => f.markets.find((x) => x.id === id && !x.suspended);
-  const soc = f.sport === 'soccer';
-  const win = soc ? m('1x2') : m('ml'), sp = m('spread'), to = m('total'), bt = m('btts');
-  if (!win || !to) return '';
-  const fav = soc ? ((f.chance[0] ?? 0) >= (f.chance[2] ?? 0) ? 0 : 2) : (f.chance[0] ?? 0) >= (f.chance[1] ?? 0) ? 0 : 1;
-  const dog = soc ? (fav === 0 ? 2 : 0) : 1 - fav;
-  const favT = fav === 0 ? f.home : f.away, dogT = dog === 0 ? f.home : f.away;
-  const favSp = sp?.outcomes.find((o) => o.id.endsWith(fav === 0 ? ':h' : ':a'));
-  type Leg = { m: FeedMarket; o: FeedOutcome; t: string };
-  const L = (mk: FeedMarket | undefined, o: FeedOutcome | undefined, t: string): Leg | null => (mk && o ? { m: mk, o, t } : null);
-  const ideas: { name: string; legs: (Leg | null)[] }[] = soc
-    ? [
-        { name: `${favT.short} win, goals`, legs: [L(win, win.outcomes[fav], `${favT.short} to win`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
-        { name: 'Goals at both ends', legs: [L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`), L(bt, bt?.outcomes[0], 'Both teams score')] },
-        { name: `${dogT.short} upset`, legs: [L(win, win.outcomes[dog], `${dogT.short} to win`), L(bt, bt?.outcomes[0], 'Both teams score')] },
-      ]
-    : [
-        { name: `${favT.short} roll`, legs: [L(win, win.outcomes[fav], `${favT.short} win`), L(sp, favSp, `${favT.short} ${favSp && favSp.line! > 0 ? '+' : ''}${favSp?.line}`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
-        { name: 'Grind it out', legs: [L(win, win.outcomes[fav], `${favT.short} win`), L(to, to.outcomes[1], `Under ${to.outcomes[1]!.line}`)] },
-        { name: `${dogT.short} shock`, legs: [L(win, win.outcomes[dog], `${dogT.short} win`), L(to, to.outcomes[0], `Over ${to.outcomes[0]!.line}`)] },
-      ];
+  type Leg = { m: { id: string }; o: FeedOutcome; t: string };
+  const ideas = sgpLegs(f).map((i) => ({ name: i.name, legs: i.legs.map((l): Leg | null => ({ m: { id: l.mid }, o: l.o, t: l.t ?? l.o.label })) }));
+  if (!ideas.length) return '';
   const cards = ideas
     .map((i) => ({ ...i, legs: i.legs.filter((x): x is Leg => !!x) }))
     .filter((i) => i.legs.length >= 2)
@@ -1824,7 +1921,7 @@ function sportPage(sport: string, league?: string) {
   if (sportView === 'live') body = live.length ? byDay(live) : empty('Nothing live right now', 'Games appear here the moment they start.');
   else if (sportView === 'spreads' || sportView === 'goals') body = grid(list.map((f) => lineCard(f, soccer ? 'total' : 'spread')));
   else if (sportView === 'totals' || sportView === 'btts') body = grid(list.map((f) => lineCard(f, soccer ? 'btts' : 'total')));
-  else if (sportView === 'parlays') body = parlaysOf(sport, league).length ? `<div class="sb-grid3">${parlaysOf(sport, league).map(parlayCard).join('')}</div>` : empty('No parlays right now', 'Parlays appear once a few games are scheduled.');
+  else if (sportView === 'parlays') body = parlaysPage(sport, league);
   else if (sportView === 'boosts') body = boostsOf(sport, league).length ? `<div class="sb-grid3">${boostsOf(sport, league).map(boostCard).join('')}</div>` : empty('No boosts right now', 'New boosts land every day.');
   else if (sportView === 'futures') body = futs.length ? `<div class="sb-fulls">${futs.map(futureFull).join('')}</div>` : empty('No futures yet', 'Season winners appear here.');
   else {
@@ -3030,7 +3127,7 @@ function pageHtml(v: string) {
     main = `<header class="sb-ph"><h1>Odds boosts</h1></header>${boostsOf().length ? `<div class="sb-grid3">${boostsOf().map(boostCard).join('')}</div>` : empty('No boosts right now', 'New boosts land every day.')}`;
     withRail = true;
   } else if (sub === 'parlays') {
-    main = `<header class="sb-ph"><h1>Popular parlays</h1></header>${parlaysOf().length ? `<div class="sb-grid3">${parlaysOf().map(parlayCard).join('')}</div>` : empty('No parlays right now', 'Parlays appear once a few games are scheduled.')}`;
+    main = `<header class="sb-ph"><h1>Popular parlays</h1></header>${parlaysPage()}`;
     withRail = true;
   }
   else if (sub === 'my-bets') {
@@ -3543,6 +3640,12 @@ export function initSports(ctx: SportsCtx) {
     const bf = t.closest<HTMLElement>('[data-sb-bf]');
     if (bf) {
       const [k, v] = bf.dataset.sbBf!.split(':') as [string, string];
+      if (k === 'psort') {
+        parView = { ...parView, sort: v as PSort };
+        keep.set('parView', parView);
+        if (root?.isConnected) paint(false);
+        return;
+      }
       if (k === 'clear') betView = { ...betView, kind: 'all', sport: 'all' };
       else betView = { ...betView, [k]: v };
       keep.set('betView', betView);
@@ -3556,6 +3659,31 @@ export function initSports(ctx: SportsCtx) {
       return c.go(wl.dataset.view!);
     }
     if (t.closest('[data-sb-bfpop]')) return openFilter();
+    const pfp = t.closest<HTMLElement>('[data-sb-pfpop]');
+    if (pfp) return openParFilter(pfp.dataset.sbPfpop ?? '|');
+    const pfd = t.closest<HTMLElement>('[data-sb-pfd]');
+    if (pfd) {
+      const [k, v] = pfd.dataset.sbPfd!.split(':') as ['kind' | 'sport' | 'league', string];
+      pDraft = { ...pDraft, [k]: v } as typeof pDraft;
+      if (k === 'sport') pDraft.league = 'all';
+      // the leagues follow the sport picked: redraw the pop-up's insides
+      if (k === 'sport' && pClose) {
+        const box = pfd.closest('.sb-fpop');
+        const [sp, lg] = pFor.split('|') as [string, string];
+        if (box) box.outerHTML = parFilterHtml(sp, lg);
+        return;
+      }
+      pfd.closest('.fb-chips')?.querySelectorAll('.fb-chip').forEach((x) => x.classList.toggle('on', x === pfd));
+      return;
+    }
+    if (t.closest('[data-sb-pfclear]')) pDraft = { kind: 'all', sport: 'all', league: 'all' };
+    if (t.closest('[data-sb-pfgo], [data-sb-pfclear]')) {
+      parView = { ...parView, ...pDraft };
+      keep.set('parView', parView);
+      pClose?.();
+      if (root?.isConnected) paint(false);
+      return c.rerender?.();
+    }
     const fd = t.closest<HTMLElement>('[data-sb-fd]');
     if (fd) {
       const [k, v] = fd.dataset.sbFd!.split(':') as ['kind' | 'sport', string];
@@ -3782,7 +3910,9 @@ export const slipSize = () => slip.length;
 export function homeMix(kind: 'events' | 'parlays'): string {
   if (!board) return '';
   if (kind === 'events') return featuredList().slice(0, 5).map(trendCard).join('');
-  return parlaysOf().map(parlayCard).join('');
+  const all = parlaysOf();
+  const firsts = (['fav', 'sgp', 'dog', 'total', 'close'] as PKind[]).map((k) => all.find((p) => p.kind === k)).filter((p): p is Parlay => !!p);
+  return [...firsts, ...all.filter((p) => !firsts.includes(p))].slice(0, 8).map(parlayCard).join('');
 }
 /** the Sports theme card's picture: three games as little cards, each side's badge */
 export function homeFan(): string {
