@@ -1135,8 +1135,14 @@ let sfSport = 'football';
 async function sportsFeedPage() {
   title('Odds feed');
   type Stream = { kind: string; sport: string; flowing: boolean; events: number; lastAt?: number; error?: string };
-  const [f, rules] = await Promise.all([call<{ configured: boolean; streams?: Stream[] }>('sportsFeed'), call<{ open: boolean }>('sportsRules')]);
+  type Lg = { id: string; name: string; sport: string; country: string; optic: string; found: boolean; active: number | null; onBoard: number; live: number; err?: string; at: number };
+  const [f, rules] = await Promise.all([call<{ configured: boolean; streams?: Stream[]; leagueReport?: Lg[] }>('sportsFeed'), call<{ open: boolean }>('sportsRules')]);
   const streams = f.streams ?? [];
+  const lgs = f.leagueReport ?? [];
+  // why a league shows no games: OpticOdds refused it, sent none (off-season or a break), or sent games we couldn't price
+  const lgWhy = (l: Lg) => l.err ? `<span class="neg">OpticOdds refused: ${esc(l.err)}</span>` : l.active === null ? '<span class="muted">Not asked yet</span>' : l.active === 0 ? '<span class="muted">No games from OpticOdds (break, off-season, or not in our plan)</span>' : l.onBoard === 0 ? '<span class="warn-t">Games sent, none priced: no price from our price source</span>' : l.onBoard < l.active ? `<span class="muted">${l.active - l.onBoard} not priced or beyond 7 days</span>` : '<span class="pos">OK</span>';
+  const leaguesCard = lgs.length ? `<div class="card"><div class="card-h"><h2>Leagues</h2><span class="muted small">What OpticOdds sent for each league we carry, and what made the board</span></div>
+    <table class="tbl"><thead><tr><th>League</th><th>Sport</th><th class="num">From OpticOdds</th><th class="num">On the board</th><th class="num">Live</th><th>Status</th></tr></thead><tbody>${lgs.map((l) => `<tr><td>${esc(l.name)}<div class="muted small">${esc(l.country)} · <code>${esc(l.optic)}</code>${l.found ? '' : ''}</div></td><td>${esc(l.sport)}</td><td class="num">${l.active ?? '—'}</td><td class="num">${l.onBoard}</td><td class="num">${l.live}</td><td class="small">${lgWhy(l)}</td></tr>`).join('')}</tbody></table></div>` : '';
   const streamsCard = `<div class="card"><div class="card-h"><h2>Live streams</h2><span class="muted small">Prices and scores pushed by OpticOdds for games in play. Opened when a sport has a game live or about to start; without them, live games are checked every 10 seconds</span></div>${streams.length
     ? `<table class="tbl"><thead><tr><th>Sport</th><th>Stream</th><th>State</th><th class="num">Updates</th><th>Last heard</th></tr></thead><tbody>${streams.map((x) => `<tr><td>${esc(x.sport[0]!.toUpperCase() + x.sport.slice(1))}</td><td>${x.kind === 'odds' ? 'Live odds' : 'Live scores'}</td><td>${x.flowing ? '<b class="pos">Flowing</b>' : x.error ? `<b class="neg">Down</b> <span class="muted small">${esc(x.error)}</span>` : '<span class="muted">Closed</span>'}</td><td class="num">${num(x.events)}</td><td>${x.lastAt ? ago(x.lastAt) : '—'}</td></tr>`).join('')}</tbody></table>`
     : '<div class="empty small">No stream open: nothing is live or about to start.</div>'}</div>`;
@@ -1148,6 +1154,7 @@ async function sportsFeedPage() {
       <div class="kpi"><span>Betting</span><b>${rules.open ? 'Open' : 'Test accounts'}</b><span class="delta muted">set in Sports → Performance</span></div>
       <div class="kpi"><span>Feed</span><b data-sf-state>${f.configured ? 'Not tested' : '—'}</b><span class="delta muted" data-sf-ms>&nbsp;</span></div>
     </section>
+    ${leaguesCard}
     ${streamsCard}
     <div class="card"><div class="card-h"><h2>Test the connection</h2><span class="muted small">A real call to OpticOdds: its leagues for the sport, and fixtures with odds</span></div>
       <div class="toolbar"><div class="seg">${SF_SPORTS.map(([k, l]) => `<button type="button" data-sfs="${k}" class="${k === sfSport ? 'on' : ''}">${l}</button>`).join('')}</div>

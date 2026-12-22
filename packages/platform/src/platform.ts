@@ -2976,7 +2976,7 @@ export class Platform {
   }
   async sportsFeed() {
     const f = this.liveFeed;
-    return { configured: this.optic().configured, live: !!f, lastSync: f?.lastSync ?? 0, lastError: f?.lastError || undefined, games: f ? f.fixtures().length : 0, calls: f?.calls ?? 0, streams: f?.streamStatus() ?? [], leagues: f?.leagueList().map((l) => ({ id: l.id, optic: l.optic, name: l.name })) ?? [] };
+    return { leagueReport: f?.leagueReport() ?? [], configured: this.optic().configured, live: !!f, lastSync: f?.lastSync ?? 0, lastError: f?.lastError || undefined, games: f ? f.fixtures().length : 0, calls: f?.calls ?? 0, streams: f?.streamStatus() ?? [], leagues: f?.leagueList().map((l) => ({ id: l.id, optic: l.optic, name: l.name })) ?? [] };
   }
   /** back office, Sports → Feed → Test: a real call to OpticOdds (its leagues for a sport, and the fixtures with odds) */
   async sportsFeedTest(opts: { sport?: string; league?: string } = {}) {

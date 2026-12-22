@@ -274,6 +274,18 @@ export class OpticFeed {
   }
 
   // ------------------------------------------------------------------ filling the cache (the server's timer)
+  /** each league's last answer from /fixtures/active (Sports → Odds feed) */
+  private lgSeen = new Map<string, { at: number; active: number; err?: string }>();
+  /** back office: per league, what OpticOdds sent, what made the board (priced), what's live, and any error */
+  leagueReport() {
+    const fx = this.fixtures();
+    const resolved = new Set([...this.leagues.values()].map((l) => l.id));
+    return OPTIC_LEAGUES.map((l) => {
+      const mine = fx.filter((f) => f.league === l.id);
+      const seen = this.lgSeen.get(l.id);
+      return { id: l.id, name: l.name, sport: l.sport, country: l.country, optic: [...this.leagues.values()].find((x) => x.id === l.id)?.optic ?? l.optic, found: resolved.has(l.id), active: seen?.active ?? null, onBoard: mine.length, live: mine.filter((f) => f.status === 'live').length, err: seen?.err, at: seen?.at ?? 0 };
+    });
+  }
   private async call(path: string, params: [string, string][]) {
     this.calls++;
     return this.get(path, params);
@@ -330,7 +342,11 @@ export class OpticFeed {
         this.fxAt = t;
         const seen = new Set<string>();
         // every league at once (a restart fills the board in seconds, not one league after another)
-        const answers = await Promise.all([...this.leagues.values()].map((l) => this.call('/fixtures/active', [['league', l.optic]]).catch(() => [] as Raw[])));
+        // each league's answer is kept for the back office (Sports → Odds feed): how many games, or why none
+        const answers = await Promise.all([...this.leagues.values()].map((l) => this.call('/fixtures/active', [['league', l.optic]]).then(
+          (rows) => (this.lgSeen.set(l.id, { at: t, active: rows.length, err: undefined }), rows),
+          (e: unknown) => (this.lgSeen.set(l.id, { at: t, active: 0, err: e instanceof Error ? e.message.slice(0, 160) : String(e).slice(0, 160) }), [] as Raw[]),
+        )));
         for (const rows of answers) {
           for (const r of rows) {
             if (!r?.id) continue;
