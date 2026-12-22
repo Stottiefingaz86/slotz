@@ -3372,7 +3372,7 @@ function paint(refresh: boolean) {
     const bcb = root.querySelector<HTMLElement>('[data-bc-bar]');
     if (bcb && bcb.scrollWidth > bcb.clientWidth) {
       bcb.scrollLeft = bcb.scrollWidth;
-      const fade = () => bcb.classList.toggle('fade', bcb.scrollLeft > 2);
+      const fade = () => (bcb.classList.toggle('fade', bcb.scrollLeft > 2), bcb.classList.toggle('more', bcb.scrollLeft < bcb.scrollWidth - bcb.clientWidth - 2));
       bcb.onscroll = fade;
       fade();
     }

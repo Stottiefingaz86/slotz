@@ -2750,3 +2750,24 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .bc-bar.fade .bc-back { background: #0e1114; }
 .bc-bar.fade .bc-back::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 30px; background: linear-gradient(90deg, #0e1114 30%, rgba(14, 17, 20, 0)); pointer-events: none; }
 .bc-back + .bc-sep { z-index: 3; }
+/* final: flat bar, thin slanted dividers, only the chevron (and back) tiles light up, cut to fit their own cell */
+.bc-bar { --sl: 17.5px; }
+.bc-seg::before, .bc-seg::after, .bc-back .sb-back::before, .bc-l::before, .bc-dd::before { content: none !important; }
+.bc-dd { width: 50px; clip-path: polygon(var(--sl) 0, 100% 0, calc(100% - var(--sl)) 100%, 0 100%); transition: background-color 150ms, color 150ms; }
+.bc-dd:hover { background: #181c20; }
+.bc-dd[aria-expanded="true"], .bc-dd:focus-visible { background: #1f2429; color: var(--text); }
+.bc-seg:last-child .bc-dd { width: 58px; margin-right: 0; clip-path: polygon(var(--sl) 0, 100% 0, 100% 100%, 0 100%); }
+.bc-bar .bc-back .sb-back { width: 58px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--sl)) 100%, 0 100%); padding-right: 8px; transition: background-color 150ms, color 150ms; }
+.bc-bar .bc-back .sb-back:hover { background: #181c20; }
+.bc-sep, .bc-back + .bc-sep { position: relative; width: 0; margin: 0; background: none; }
+.bc-sep::before { inset: auto; left: calc(-1 * var(--sl) - 1px); top: 0; width: 2px; height: 100%; background: #1f262b; transform: skewX(-20deg); transform-origin: 0 100%; }
+.bc-back + .bc-sep { position: sticky; left: 58px; z-index: 3; }
+.bc-seg:first-of-type .bc-l, .bc-back + .bc-sep + .bc-seg .bc-l { padding-left: 18px; }
+@media (max-width: 767px) {
+  .bc-bar { --sl: 16px; }
+  .bc-dd { width: 44px; }
+  .bc-seg:last-child .bc-dd { width: 50px; }
+  .bc-bar .bc-back .sb-back { width: 50px; }
+  .bc-back + .bc-sep { left: 50px; }
+}
+.bc-bar.more::after { content: ""; position: sticky; right: 0; z-index: 3; flex: none; width: 44px; margin-left: -44px; background: linear-gradient(90deg, rgba(14, 17, 20, 0), #0e1114 80%); pointer-events: none; }
