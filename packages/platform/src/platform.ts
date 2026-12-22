@@ -99,6 +99,7 @@ import {
   type SportsBet,
   type SportsLeg,
   type SportsLimits,
+  type ChatBet,
   type SeedPair,
   type Session,
   type LaunchClient,
@@ -4950,13 +4951,48 @@ export class Platform {
    * The room's messages: the latest 60, or the ones after `since`. Anyone can read the chat; reading counts you as
    * online for a minute (signed in or not, by the viewer id the page keeps).
    */
+  /**
+   * share one of your sports bets in chat: the card is built here from the bet itself (so it can't be faked) and kept
+   * like any chat line, so everyone in the room sees it and it's still there after a refresh
+   */
+  private shareAt = new Map<string, number>();
+  async chatShareBet(operatorId: string, externalId: string, betId: string, roomIn = 'en') {
+    const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
+    const pid = `${operatorId}:${externalId}`;
+    const p = await this.player(pid);
+    if (!p.email) throw new PlatformError('UNAUTHORIZED', 'Sign in to share a bet');
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    if ((p.chatMute?.until ?? 0) > this.now()) throw new PlatformError('FORBIDDEN', 'You’re muted in chat for now');
+    const tier = (await this.vipLevelFor(p.id)).tier;
+    if (CHAT_ROOMS[room]! > tierIndex(tier)) throw new PlatformError('FORBIDDEN', 'That room is for higher VIP levels');
+    // one share every 10 seconds, so a room can't be flooded with tickets
+    if (this.now() - (this.shareAt.get(pid) ?? 0) < 10_000) throw new PlatformError('RATE_LIMITED', 'Give it a few seconds before sharing another');
+    const b = (await this.store.get('sportsBets', String(betId))) as SportsBet | undefined;
+    if (!b || b.playerId !== pid) throw new PlatformError('NOT_FOUND', 'That bet isn’t yours to share');
+    this.shareAt.set(pid, this.now());
+    const ln = (l: SportsLeg) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
+    const bet: ChatBet = {
+      id: b.id,
+      title: b.legs.length > 1 ? `${b.legs.length}-leg parlay` : `${b.legs[0]!.label}${ln(b.legs[0]!)}`,
+      dec: b.dec,
+      legs: b.legs.map((l) => `${l.label}${ln(l)} · ${l.match}`).slice(0, 12),
+      currency: b.currency,
+      stake: b.stake / MICRO,
+      win: b.status === 'open' ? (b.stake * b.dec) / MICRO : b.paid / MICRO,
+      status: b.status,
+      tail: b.status === 'open' ? b.legs.map((l) => `${l.fid}|${l.mid}:${l.side}`).join(',') : '',
+    };
+    const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId, room, at: this.now(), playerId: pid, name: await this.shownName(pid, p), tier, text: '', bet };
+    await this.store.put('chatLines', line);
+    return { ok: true as const, id: line.id };
+  }
   async chatFeed(operatorId: string, roomIn: string, since = 0, viewer = '', externalId = '') {
     const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
     const now = this.now();
     if (viewer) this.chatSeen.set(String(viewer).slice(0, 64), { at: now, ...(externalId ? { pid: `${operatorId}:${externalId}` } : {}) });
     for (const [k, v] of this.chatSeen) if (now - v.at > 60_000) this.chatSeen.delete(k);
     const rows = (await this.store.list('chatLines', { where: { operatorId, room } as Partial<ChatLine>, ...(since ? { from: since + 1, desc: false } : { desc: true }), limit: 60 })) as ChatLine[];
-    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text, ...(l.rain ? { rain: l.rain } : {}) }));
+    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text, ...(l.rain ? { rain: l.rain } : {}), ...(l.bet ? { bet: l.bet } : {}) }));
     return { lines, online: Math.max(1, this.chatSeen.size) };
   }
   /**
@@ -11424,7 +11460,8 @@ export class Platform {
   }
   /** the boosts a player can see in the lobby: running now or starting within a day, for their VIP tier (signed out:
    *  the ones for everyone). Each comes with its current or next window, so the lobby counts down by itself. */
-  async lobbyBoosts(operatorId: string, externalId?: string) {
+  async lobbyBoosts(operatorId: string, externalId?: string, days = 1) {
+    const ahead = Math.min(14, Math.max(1, days)) * DAY;
     const now = this.now();
     let tier = 0;
     let pid = '';
@@ -11436,14 +11473,14 @@ export class Platform {
       }
     }
     const games = new Map(((await this.store.list('games', { limit: 1000 })) as { id: string; name?: string }[]).map((g) => [g.id, g.name ?? g.id]));
-    const out: { id: string; name: string; kind: LevelBoost['kind']; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean }[] = [];
+    const out: { id: string; name: string; kind: LevelBoost['kind']; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean; repeat?: LevelBoost['repeat'] }[] = [];
     for (const b of (await this.settings()).levelBoosts ?? []) {
       if (tier < b.minTier) continue;
       // aimed at a segment: only its members see it (signed out, nobody)
       if (b.segmentId && !(pid && (await this.inSegment(b.segmentId, pid)))) continue;
       const win = boostWindow(b, now);
-      if (!win || win.startsAt - now > DAY) continue;
-      out.push({ id: b.id, name: b.name, kind: b.kind, x: b.x, games: (b.games ?? []).filter((g) => games.has(g)).map((g) => ({ id: g, name: games.get(g)! })), ...win, live: win.startsAt <= now });
+      if (!win || win.startsAt - now > ahead) continue;
+      out.push({ id: b.id, name: b.name, kind: b.kind, x: b.x, games: (b.games ?? []).filter((g) => games.has(g)).map((g) => ({ id: g, name: games.get(g)! })), ...win, live: win.startsAt <= now, ...(b.repeat && b.repeat !== 'none' ? { repeat: b.repeat } : {}) });
     }
     return out.sort((a, z) => Number(z.live) - Number(a.live) || a.startsAt - z.startsAt);
   }

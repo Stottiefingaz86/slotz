@@ -50,6 +50,9 @@ export interface PanelCtx {
   refreshBalance: () => void;
   /** the betslip changed (a pick added or removed) */
   slipChanged: () => void;
+  /** a shared bet's price in the player's odds format, and the parlay mark */
+  betOdds?: (dec: number) => string;
+  betMark?: () => string;
 }
 let c: PanelCtx;
 let el: HTMLElement;
@@ -521,7 +524,7 @@ async function syncChat() {
   lastSync = Date.now();
   const want = room;
   try {
-    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string; rain?: { eachUsd: number; names: string[]; more: number } }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
+    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string; rain?: { eachUsd: number; names: string[]; more: number }; bet?: ServerBet }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
     if (want !== room) return;
     const me = c.me().name;
     for (const l of r.lines) {
@@ -529,7 +532,11 @@ async function syncChat() {
       if (seenIds.has(l.id)) continue;
       seenIds.add(l.id);
       if (l.rain) post(rainCard('Rain', `<b>${c.esc(l.name)}</b> made it rain on ${l.rain.names.length + l.rain.more} player${l.rain.names.length + l.rain.more === 1 ? '' : 's'}, <b>${fmtUsd(l.rain.eachUsd)}</b> each:`, l.rain.names, l.rain.more));
-      else post(msgEl({ name: l.name, tier: l.tier, text: l.text, at: l.at, me: l.name === me && c.signedIn() }));
+      else if (l.bet) {
+        const d = msgEl({ name: l.name, tier: l.tier, text: '', at: l.at, me: l.name === me && c.signedIn() });
+        d?.querySelector('.xm-l')?.after(serverBetCard(l.bet));
+        post(d);
+      } else post(msgEl({ name: l.name, tier: l.tier, text: l.text, at: l.at, me: l.name === me && c.signedIn() }));
     }
     onlineN = r.online;
     showOnline();
@@ -571,10 +578,9 @@ export function shareLevel(name: string, tier: string) {
 }
 
 /** a sports bet shared to chat: the slip as a card under the player's line */
-export function shareBet(b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string }) {
-  const me = c.me();
-  const d = msgEl({ name: me.name, tier: me.tier, me: true, text: '' });
-  if (!d) return;
+type ShareCard = { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string; settled?: string };
+/** a shared bet's card (the same for one shared now and one from the room's history) */
+function betCard(b: ShareCard) {
   const card = document.createElement('div');
   card.className = 'xbt';
   if (b.tail) {
@@ -582,8 +588,36 @@ export function shareBet(b: { title: string; odds: string; legs: string[]; stake
     card.setAttribute('role', 'button');
     card.title = 'Add this bet to your slip';
   }
-  card.innerHTML = `<div class="xbt-h"><span class="xbt-ic">${b.mark}</span><b>${c.esc(b.title)}</b><em>${c.esc(b.odds)}</em></div><ul>${b.legs.map((l) => `<li>${c.esc(l)}</li>`).join('')}</ul><div class="xbt-f"><span>${c.esc(b.stake)} stake</span><b>To win ${c.esc(b.win)}</b></div>${b.tail ? '<span class="xbt-tail">Tap to bet the same</span>' : ''}`;
-  d.querySelector('.xm-l')?.after(card);
+  card.innerHTML = `<div class="xbt-h"><span class="xbt-ic">${b.mark}</span><b>${c.esc(b.title)}</b><em>${c.esc(b.odds)}</em></div><ul>${b.legs.map((l) => `<li>${c.esc(l)}</li>`).join('')}</ul><div class="xbt-f"><span>${c.esc(b.stake)} stake</span><b>${b.settled ? c.esc(b.settled) : `To win ${c.esc(b.win)}`}</b></div>${b.tail ? '<span class="xbt-tail">Tap to bet the same</span>' : ''}`;
+  return card;
+}
+type ServerBet = { id: string; title: string; dec: number; legs: string[]; currency: string; stake: number; win: number; status: string; tail: string };
+const money = (n: number, cur: string) => (cur === 'USDT' || cur === 'USDC' || cur === 'USD' ? `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${n.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${cur}`);
+function serverBetCard(b: ServerBet) {
+  const won = b.status === 'won' || b.status === 'cashout';
+  return betCard({
+    title: b.title, odds: c.betOdds ? c.betOdds(b.dec) : b.dec.toFixed(2), legs: b.legs, stake: money(b.stake, b.currency), win: money(Math.max(0, b.win - b.stake), b.currency), mark: c.betMark ? c.betMark() : '', tail: b.tail || undefined,
+    settled: b.status === 'open' ? undefined : won ? `${b.status === 'cashout' ? 'Cashed out' : 'Won'} ${money(b.win, b.currency)}` : b.status === 'lost' ? 'Lost' : b.status === 'push' ? 'Push: stake back' : 'Void',
+  });
+}
+/** share one of your real bets: the server builds the card from the bet and keeps it in the room for everyone */
+export async function shareRealBet(id: string) {
+  if (!c.signedIn()) return c.signIn();
+  try {
+    await c.call('chatShareBet', { id, room });
+    openPanel('chat');
+    resume();
+    void syncChat();
+    c.toast('Your bet is in the chat.', 'ok', { title: 'Shared' });
+  } catch (e) {
+    c.toast(c.errMsg(e), 'info');
+  }
+}
+export function shareBet(b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string }) {
+  const me = c.me();
+  const d = msgEl({ name: me.name, tier: me.tier, me: true, text: '' });
+  if (!d) return;
+  d.querySelector('.xm-l')?.after(betCard(b));
   post(d);
   openPanel('chat');
   resume();

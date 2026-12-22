@@ -1349,6 +1349,22 @@ export interface ChatLine {
   deleted?: boolean;
   /** a player made it rain: who caught it and how much each */
   rain?: { eachUsd: number; names: string[]; more: number };
+  /** a sports bet the player shared, built from their real bet (never from what the page sent) */
+  bet?: ChatBet;
+}
+/** a shared sports bet in chat: what the card shows, and the picks so others can add them to their slip */
+export interface ChatBet {
+  id: string;
+  title: string;
+  dec: number;
+  legs: string[];
+  currency: string;
+  stake: number;
+  /** what it pays if it wins (open) or what it paid (settled) */
+  win: number;
+  status: SportsBet['status'];
+  /** the picks: fid|mid:side, joined by commas (the slip's "add this bet") */
+  tail: string;
 }
 /** a promo code (Marketing → Promo codes): what it unlocks, for whom, how many times, and when */
 export interface PromoCode {

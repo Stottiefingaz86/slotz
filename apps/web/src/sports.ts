@@ -72,6 +72,8 @@ export interface SportsCtx {
   boardChanged?: () => void;
   /** post a placed bet to the site chat */
   shareBet?: (b: { title: string; odds: string; legs: string[]; stake: string; win: string; mark: string; tail?: string }) => void;
+  /** share a real (server) bet: the server builds and keeps the card */
+  shareRealBet?: (id: string) => void;
 }
 let c: SportsCtx;
 let board: Board | null = null;
@@ -385,7 +387,11 @@ function slipRoot() {
       if (a === 'share') {
         const b = receipt.bets.reduce((x, y) => (y.legs.length > x.legs.length ? y : x));
         const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
-        if (c.shareBet) {
+        // a real bet: shared through the server, so the whole room sees it and it stays
+        if (c.shareRealBet && b.id.startsWith('sb_')) {
+          closeSlip();
+          c.shareRealBet(b.id);
+        } else if (c.shareBet) {
           closeSlip();
           c.shareBet({ title: b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label + ln(b.legs[0]!), odds: asOdds(b.dec), legs: b.legs.map((l) => `${l.label}${ln(l)} · ${l.match}`), stake: usd(b.stake), win: usd(b.stake * b.dec - b.stake), mark: pkSvg(), tail: JSON.stringify(b.legs.map((l) => ({ ...l, was: undefined, suspended: undefined }))) });
         }
@@ -576,6 +582,8 @@ function boostMeter() {
 const parlayOk = () => slip.length >= 2 && !groupsOf(slip).some((g) => g.length > 1 && (!!futureById(g[0]!.fid) || g[0]!.mid === 'boost'));
 const stakeOf = (k: string) => Math.max(0, Number(stakes[k] ?? '') || 0);
 const asOdds = (d: number) => fmtDec(d, () => american(d >= 2 ? Math.round(((d - 1) * 100) / 5) * 5 : -Math.round(100 / (d - 1) / 5) * 5));
+/** a price in the player's odds format (shared bets in chat) */
+export const oddsText = (d: number) => asOdds(d);
 let singlesOpen = false;
 // ------------------------------------------------------------------ free bets and boosts (from Sports Packs)
 /** a prize won from a sports pack, waiting to be used */
@@ -4050,8 +4058,10 @@ export function initSports(ctx: SportsCtx) {
     }
     if (t.closest('[data-wp-share]') && pass) {
       const b = bets.find((x) => x.id === pass!.id);
-      if (!b || !c.shareBet) return;
+      if (!b) return;
       pass.close();
+      if (c.shareRealBet && b.id.startsWith('sb_')) return c.shareRealBet(b.id);
+      if (!c.shareBet) return;
       return c.shareBet({ title: b.legs.length > 1 ? `${b.legs.length}-leg parlay` : b.legs[0]!.label + lnOf(b.legs[0]!), odds: asOdds(b.dec), legs: b.legs.map((l) => `${l.label}${lnOf(l)} · ${l.match}`), stake: usd(b.stake), win: usd(b.stake * b.dec - b.stake), mark: pkSvg(), tail: JSON.stringify(b.legs.map((l) => ({ ...l, was: undefined, suspended: undefined }))) });
     }
     const ch = t.closest<HTMLElement>('[data-sb-cash]');

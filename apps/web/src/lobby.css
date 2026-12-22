@@ -6927,3 +6927,20 @@ body.page-sports .m-backrow { display: none; }
   .lp-rw { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lp-rw > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+/* a boost banner says what it does and when: "X2 rakeback every Saturday, 20:00 to 21:00" */
+.bst-sub { max-width: 30ch; color: rgba(255, 255, 255, .82); font-size: 14px; font-weight: 600; line-height: 1.35; text-shadow: 0 1px 8px rgba(0, 0, 0, .5); }
+@media (max-width: 767px) { .bst-sub { font-size: 13px; } }
+/* with the schedule line under it, the name stays to two lines and a touch smaller */
+.bst-copy .bst-title:has(+ .bst-sub) { -webkit-line-clamp: 2; font-size: 26px; line-height: 1.02; padding-bottom: 2px; }
+@media (max-width: 767px) { .bst-copy .bst-title:has(+ .bst-sub) { font-size: 22px; } }
+/* the name never squashes: it, the schedule line and the clock keep their height; the art takes the rest */
+.bst-copy > * { flex-shrink: 0; }
+.bst-copy .bst-title:has(+ .bst-sub) { line-height: 1.04; }
+.bst-sub { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .72); }
+@media (max-width: 767px) { .bst-sub { font-size: 12px; } }
+/* the full name shows: three lines on desktop; on phones the copy runs a little wider beside the coin */
+.bst-copy .bst-title:has(+ .bst-sub) { -webkit-line-clamp: 3; }
+@media (max-width: 767px) { .bst-copy:has(.bst-sub) { max-width: 70%; } .bst-copy .bst-title:has(+ .bst-sub) { font-size: 21px; } }
+.bst-copy .bsp-clock { white-space: nowrap; }
+/* phones: a little wider beside the coin, so a long name fits two lines and the clock stays in the card */
+@media (max-width: 767px) { .bst-card .bst-copy { max-width: 74%; gap: 8px; } .bst-card .bst-title { font-size: 22px; } }

@@ -2,8 +2,8 @@ import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
-import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareRealBet, shareWin } from './panel.js';
+import { SPORTS_BET_TABS, oddsText, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -2997,7 +2997,7 @@ function renderRewards() {
   const rbBoost = '';
   // every boost running now (or starting soon) gets a row of its own: what it is, a clock ticking down, and (i)
   // (a running rakeback boost is on the rakeback card itself, so it gets no row of its own)
-  const bRows = boostsNow().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
+  const bRows = boostsSoon().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
     const live = boostLive(b);
     return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${foilBolt()}</span><div class="rw-t"><b>X${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
@@ -3490,12 +3490,13 @@ function tourNudge(t: { id: string; name: string; startsAt: number; endsAt: numb
 // ------------------------------------------------------------------ boosts: set in the back office (Marketing → Boosts)
 /** a boost running now or starting within a day, for this player's VIP tier: its window comes with it, so the lobby
  *  counts down and switches from "coming up" to "live" to gone by itself */
-type LobbyBoost = { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean };
+type LobbyBoost = { id: string; name: string; kind: 'levelUp' | 'progress' | 'rakeback'; x: number; games: { id: string; name: string }[]; startsAt: number; endsAt: number; live: boolean; repeat?: 'daily' | 'weekly' | 'biweekly' };
 let boosts: LobbyBoost[] = [];
 let boostSig = '';
 async function loadBoosts() {
   try {
-    boosts = await state.api.call<LobbyBoost[]>('lobby', 'boosts', { playerId: signedIn() ? state.player : undefined });
+    // the coming week: a weekly boost (Saturday's rakeback hour) gets its banner days ahead, so players know to come back
+    boosts = await state.api.call<LobbyBoost[]>('lobby', 'boosts', { playerId: signedIn() ? state.player : undefined, days: 7 });
   } catch {
     return;
   }
@@ -3517,6 +3518,11 @@ function boostLeft(ms: number) {
 function boostWhen(b: LobbyBoost, now = Date.now()) {
   if (now >= b.startsAt) return `${boostLeft(b.endsAt - now)} left`;
   if (b.startsAt - now < 3_600_000) return `Starts in ${boostLeft(b.startsAt - now)}`;
+  // days away (a weekly boost's banner): the banner says the day and time, so the clock counts down
+  if (b.startsAt - now > 86_400_000) {
+    const h = Math.floor((b.startsAt - now) / 3_600_000);
+    return `${new Date(b.startsAt).toLocaleDateString('en-GB', { weekday: 'short' })} ${hhmm(b.startsAt)} · ${Math.floor(h / 24)}d ${h % 24}h`;
+  }
   const sameDay = new Date(b.startsAt).toDateString() === new Date(now).toDateString();
   return `Starts ${sameDay ? 'at' : new Date(b.startsAt).toLocaleDateString('en-GB', { weekday: 'short' })} ${hhmm(b.startsAt)}`;
 }
@@ -3526,6 +3532,17 @@ function boostFor(ms: number) {
   return m === 60 ? 'an hour' : m < 120 ? `${m} minutes` : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 const boostsNow = (now = Date.now()) => boosts.filter((b) => b.endsAt > now);
+/** running now or starting within a day: what Rewards, the bell and the header show (banners show the whole week) */
+const boostsSoon = (now = Date.now()) => boostsNow(now).filter((b) => b.startsAt - now < 86_400_000);
+/** when it runs, in words: "every Saturday, 20:00 to 21:00", "today, 20:00 to 21:00", "Saturday, 20:00 to 21:00" */
+function boostSchedule(b: LobbyBoost, now = Date.now()) {
+  const day = new Date(b.startsAt).toLocaleDateString('en-GB', { weekday: 'long' });
+  const span = `${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}`;
+  if (b.repeat === 'daily') return `every day, ${span}`;
+  if (b.repeat === 'weekly') return `every ${day}, ${span}`;
+  if (b.repeat === 'biweekly') return `every other ${day}, ${span}`;
+  return `${new Date(b.startsAt).toDateString() === new Date(now).toDateString() ? 'today' : day}, ${span}`;
+}
 const boostLive = (b: LobbyBoost, now = Date.now()) => b.startsAt <= now && now < b.endsAt;
 /** the biggest rakeback boost running now (for the Rewards card) */
 function rakebackBoost(now = Date.now()) {
@@ -3783,7 +3800,7 @@ function boostCard(b: LobbyBoost) {
   // the same as the boost pop-up's header: holographic sticker, the name big, the clock, X2 on the art, and a storm
   return `<article class="gbn-card gbn-boost bst-card k-${b.kind}" data-storm="${live ? 1 : 0}" data-boost-open="${esc(b.id)}" tabindex="0" aria-label="${esc(b.name)}: ${esc(boostLine(b))}">
     <img class="gbn-art" src="${esc(boostArt(b))}" alt="" decoding="async"><i class="bst-shade" aria-hidden="true"></i>${boostX(b)}
-    <div class="bst-copy"><span class="ob-sticker">${stickerBolt()}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span>
+    <div class="bst-copy"><span class="ob-sticker">${stickerBolt()}${live ? `${boostKindL(b)} supercharged` : b.repeat ? `${boostKindL(b)} · ${esc(boostSchedule(b).split(',')[0]!)}` : `${boostKindL(b)} · coming up`}</span>
       <b class="bst-title">${esc(b.name)}</b>
       <span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></article>`;
 }
@@ -3860,7 +3877,7 @@ function boostTick(force = false) {
   const sig = list.map((b) => `${b.id}:${b.startsAt}:${boostLive(b, now) ? 1 : 0}`).join('|');
   if (force || sig !== boostSig) {
     boostSig = sig;
-    list.forEach(boostNotify);
+    boostsSoon(now).forEach(boostNotify);
     if (!current) renderPromos();
     const pop = document.querySelector<HTMLElement>('[data-rw-pop]');
     if (pop && !pop.hidden) {
@@ -6702,6 +6719,8 @@ async function boot() {
     refreshBalance: () => void refreshBalance(),
     // the betslip changed: the prices on the Sports page show what's in it
     slipChanged: () => undefined,
+    betOdds: (d: number) => oddsText(d),
+    betMark: () => parlayIcon(),
     sfx: (n) => {
       sfx.preload([n]);
       sfx.play(n);
@@ -6827,6 +6846,7 @@ async function boot() {
       renderNav();
     },
     shareBet,
+    shareRealBet: (id: string) => void shareRealBet(id),
     modal: (html, opts) => modal(html, opts),
     confetti: (from) => confetti(from),
     openBets: () => {
