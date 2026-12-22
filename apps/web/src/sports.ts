@@ -813,15 +813,33 @@ function flyToSlip(from: { r: DOMRect; text: string }) {
     layer.appendChild(d);
     return d.animate(path(1 - i * 0.12, 0.4, o, 0), { duration: ms, delay: 26 * (i + 1), easing: 'cubic-bezier(.45, 0, .3, 1)', fill: 'both' });
   });
+  // the chip: the price as a pill that rounds into a small circle on the way, its text fading as it does
   const chip = document.createElement('b');
   chip.className = 'sb-fly-chip';
-  chip.textContent = from.text;
+  const label = document.createElement('span');
+  label.textContent = from.text;
+  chip.appendChild(label);
   layer.appendChild(chip);
   document.body.appendChild(layer);
-  const a = chip.animate(path(1, 0.5, 1, 0.9), { duration: ms, easing: 'cubic-bezier(.45, 0, .3, 1)', fill: 'forwards' });
+  const W = Math.max(28, chip.offsetWidth), H = 28;
+  const ease = 'cubic-bezier(.45, 0, .3, 1)';
+  const a = chip.animate([
+    { transform: 'translate(0px, 0px) scale(1)', width: `${W}px`, offset: 0 },
+    { width: `${W}px`, offset: 0.2 },
+    { transform: `translate(${mx}px, ${my}px) scale(.85)`, width: `${H}px`, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(.5)`, width: `${H}px`, offset: 1 },
+  ], { duration: ms, easing: ease, fill: 'forwards' });
+  label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], { duration: ms, easing: 'linear', fill: 'forwards' });
   a.onfinish = () => {
+    // it lands as a soft ripple where it touched the slip, and the slip gives a small nod
+    const ring = document.createElement('i');
+    ring.className = 'sb-fly-ring';
+    ring.style.transform = `translate(${dx}px, ${dy}px)`;
+    layer.appendChild(ring);
+    chip.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+    ring.animate([{ transform: `translate(${dx}px, ${dy}px) scale(.4)`, opacity: 0.55 }, { transform: `translate(${dx}px, ${dy}px) scale(1.6)`, opacity: 0 }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' });
     done();
-    void Promise.all(dots.map((d) => d.finished.catch(() => 0))).then(() => layer.remove());
+    setTimeout(() => layer.remove(), 460);
   };
   a.oncancel = () => layer.remove();
 }
