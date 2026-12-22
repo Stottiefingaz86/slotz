@@ -1,6 +1,7 @@
 import { flagSvg } from './flags';
 import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
+import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
 import { SPORTS_BET_TABS, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
@@ -94,6 +95,8 @@ const VIEWS = [
   { id: 'wheel', label: 'Wheel Games', icon: 'wheel' },
   { id: 'tumble', label: 'Tumbles', icon: 'tumble' },
 ] as const;
+/** the Casino sub nav: the categories, with the player's Favourites straight after Originals */
+const CASINO_TABS = VIEWS.flatMap((v) => (v.id === 'originals' ? [v, { id: 'favourites', label: 'Favourites', icon: 'heart' }] : [v]));
 
 const ICON: Record<string, string> = {
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
@@ -664,7 +667,7 @@ function shell() {
     <div class="filter">
       <label class="search">${svg('search')}<input type="search" placeholder="Search ${esc(state.studio)}" data-q aria-label="Search games"><kbd>Cmd + K</kbd></label>
     </div>
-    <nav class="tabs" aria-label="Categories">${VIEWS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
+    <nav class="tabs" aria-label="Categories">${CASINO_TABS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <nav class="tabs ptabs" aria-label="Promotions">${PROMO_TABS.map((v) => ('soon' in v ? `<span class="pt-soon" aria-disabled="true">${svg(v.icon)}<span>${v.label}</span><i class="soon-tag">Soon</i></span>` : `<button ${v.view === 'refer' ? 'data-refer data-view-tab="refer"' : `data-view="${v.view}"`}>${svg(v.icon)}<span>${v.label}</span></button>`)).join('')}</nav>
     <div data-content></div>
     <section data-feed></section>
@@ -3634,7 +3637,8 @@ function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
   document.addEventListener('visibilitychange', onVis);
   const size = () => {
     const rc = card.getBoundingClientRect();
-    dpr = Math.min(2, devicePixelRatio || 1);
+    // light mode (phones): the glow is soft anyway, so drawing it at screen resolution x1 looks the same and costs far less
+    dpr = LITE ? 1 : Math.min(2, devicePixelRatio || 1);
     W = rc.width;
     H = rc.height;
     cv.width = Math.max(1, Math.round(W * dpr));
@@ -5968,8 +5972,6 @@ function headerPop(kind: 'notes' | 'account') {
         <button class="hp-row" data-view="txs">${svg('txs')}<span>Transactions</span></button>
         <button class="hp-row" data-rewards>${svg('gift')}<span>Rewards</span></button>
         <button class="hp-row" data-view="vip">${svg('trophy')}<span>VIP Club</span></button>
-        <button class="hp-row" data-view="favourites">${svg('heart')}<span>Favourites</span></button>
-        <button class="hp-row" data-view="recent">${svg('resume')}<span>Continue Playing</span></button>
         <button class="hp-row" data-refer>${svg('refer')}<span>Refer-A-Friend</span></button>
         <button class="hp-row" data-support>${svg('support')}<span>Live Support</span></button>
         <button class="hp-row" data-get-app>${svg('a-phone')}<span>Add to home screen</span></button>
@@ -6620,6 +6622,7 @@ async function boot() {
   await loadPacks();
   shell();
   startI18n(prefs.lang);
+  startLite();
   initSecurity({ api: () => state.api, player: () => state.player, esc, svg, toast, modal, errMsg, refresh: () => renderContent() });
   initPanel({
     svg,

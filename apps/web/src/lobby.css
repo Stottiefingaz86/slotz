@@ -1177,6 +1177,12 @@ body.rail .sn-label { margin: 8px 0; padding: 0; }
 body.rail .sn-lastrow { min-height: 0; height: 44px; padding: 0; background: none; border-radius: 12px; }
 body.rail .sn-lastrow .sn-thumb { width: 32px; height: 32px; border-radius: 9px; }
 body.rail .sn-lplay { display: none; }
+/* tablet widths: the menu is icons only there, so Last played becomes just its picture, like the other rows */
+@media (max-width: 1099px) and (min-width: 768px) {
+  .side .sn-lastrow { min-height: 0; height: 44px; width: 40px; padding: 0; margin: 0; gap: 0; justify-content: center; background: none; border-radius: 12px; }
+  .side .sn-lastrow .sn-thumb { width: 32px; height: 32px; border-radius: 9px; margin: 0; box-shadow: none; }
+  .side .sn-lplay { display: none; }
+}
 
 /* nav: clearer breaks between sections */
 .sn-label { padding-top: 28px; }
