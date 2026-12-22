@@ -3613,6 +3613,8 @@ const ZAP_COLORS = ['#ffb067', '#ff5a3d', '#ffd29a', '#ff3d6e'];
 type StormLook = { colors: string[]; cloud: [number, number, number]; core: string; zone: [number, number]; gap: [number, number]; sheet: number };
 const BOOST_STORM: StormLook = { colors: ZAP_COLORS, cloud: [255, 196, 120], core: '#fff2e0', zone: [0.08, 0.92], gap: [0.9, 3.1], sheet: 0.25 };
 /** the home hero: Power Monger's electric blue and violet, in the sky beside the art's character (never across it), now and then */
+/** sports boosts: the holographic foil's colours (violet, ice blue), not the rakeback fire */
+const HOLO_STORM: StormLook = { colors: ['#c9b6ff', '#a6e8ff', '#ffd1ee', '#8fe3ff'], cloud: [190, 180, 255], core: '#f4f0ff', zone: [0.1, 0.9], gap: [1.4, 3.6], sheet: 0.22 };
 const HERO_STORM: StormLook = { colors: ['#8fe3ff', '#b49bff', '#6fd0ff', '#d7c9ff'], cloud: [170, 200, 255], core: '#eef8ff', zone: [0.06, 0.42], gap: [2.4, 6.5], sheet: 0.3 };
 function stormOn(card: HTMLElement, look: StormLook = BOOST_STORM) {
   if (card.dataset.stormOn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -6804,7 +6806,7 @@ async function boot() {
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
   initSports({
-    storm: (el) => stormOn(el),
+    storm: (el) => stormOn(el, HOLO_STORM),
     showing: () => isSports(state.view),
     // the casino Home's sports rows fill in once the board arrives
     boardChanged: () => fillHomeSports(),
