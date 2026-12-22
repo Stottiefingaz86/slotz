@@ -1906,8 +1906,9 @@ body.bo .back-btn[hidden] { display: none; }
 /* deep dives: stat cards that open the detail behind them */
 body.bo .kpi-dd { cursor: pointer; transition: border-color .12s, background .12s; }
 body.bo .kpi-dd:hover, body.bo .kpi-dd:focus-visible { border-color: #4b5563; background: #1d2328; outline: none; }
-body.bo .kpi-dd .dd-ic { font-style: normal; margin-left: 6px; color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .12s; }
-body.bo .kpi-dd:hover .dd-ic, body.bo .kpi-dd:focus-visible .dd-ic { opacity: 1; }
+/* the arrow is always there, so every card that opens a deep dive says so; it brightens on hover */
+body.bo .kpi-dd .dd-ic { font-style: normal; margin-left: 6px; color: var(--muted); font-size: 12px; opacity: .75; transition: opacity .12s, color .12s; }
+body.bo .kpi-dd:hover .dd-ic, body.bo .kpi-dd:focus-visible .dd-ic { opacity: 1; color: var(--text); }
 body.bo .modal-panel.dd-panel { width: min(1080px, 100%); }
 body.bo .dd { display: grid; gap: 14px; }
 body.bo .dd-head { display: grid; gap: 2px; }

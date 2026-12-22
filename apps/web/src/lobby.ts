@@ -3,7 +3,7 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, betFilterBtn, boardCounts, pnlSpark, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, betFilterBtn, boardCounts, pnlSpark, sportsSearch, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -4259,6 +4259,28 @@ function updateArrows() {
 }
 
 // ------------------------------------------------------------------ search (Stake-style overlay)
+/** the site's own pages, found by what people type ("raffle", "tickets", "refer a friend", "withdraw"), each a direct link */
+const SX_PAGES: { label: string; sub: string; icon: string; act: string; keys: string }[] = [
+  { label: 'Weekly Raffle', sub: "Tickets for this week's draw", icon: 'ticket', act: 'data-view="raffle"', keys: 'raffle raffles ticket tickets draw lottery weekly prize' },
+  { label: 'Races', sub: 'The Daily Race leaderboard', icon: 'races', act: 'data-view="races"', keys: 'race races daily race leaderboard wager prize' },
+  { label: 'Tournaments', sub: 'Compete on a game for a prize pool', icon: 'trophy', act: 'data-view="tournaments"', keys: 'tournament tournaments compete leaderboard prize' },
+  { label: 'Booster Packs', sub: 'Open packs for free spins and prizes', icon: 'buy', act: 'data-view="packs"', keys: 'booster packs pack packs cards open free spins free bets' },
+  { label: 'VIP Club', sub: 'Levels, rakeback and a personal host', icon: 'trophy', act: 'data-view="vip"', keys: 'vip club level levels rakeback host loyalty tiers' },
+  { label: 'Rewards', sub: 'Daily Bonus, reloads and cash drops', icon: 'gift', act: 'data-rewards', keys: 'rewards reward bonus bonuses daily bonus reload cash drop claim' },
+  { label: 'Daily Missions', sub: 'A new mission every day, a chest on Sunday', icon: 'target', act: 'data-missions', keys: 'missions mission chest daily tasks challenges' },
+  { label: 'Refer-A-Friend', sub: 'Invite friends and earn commission', icon: 'refer', act: 'data-refer', keys: 'refer referral referrals friend friends invite commission affiliate refer a friend' },
+  { label: 'All Promotions', sub: 'Every offer running now', icon: 'promos', act: 'data-view="promos"', keys: 'promotions promotion promos promo offers offer deals bonus' },
+  { label: 'My Bets', sub: 'Your casino and sports bets', icon: 'bets', act: 'data-view="bets"', keys: 'my bets bets bet history betslip sports bets' },
+  { label: 'Wallet', sub: 'Deposit, withdraw or buy crypto', icon: 'wallet', act: 'data-wallet', keys: 'wallet deposit deposits withdraw withdrawal withdrawals balance crypto buy crypto cashier' },
+  { label: 'Transactions', sub: 'Deposits, withdrawals and bonuses', icon: 'txs', act: 'data-view="txs"', keys: 'transactions history deposits withdrawals payments' },
+  { label: 'Favourites', sub: 'Games you’ve liked', icon: 'heart', act: 'data-view="favourites"', keys: 'favourites favorites liked saved' },
+  { label: 'Chat', sub: 'Talk to other players, catch the rain', icon: 'chat', act: 'data-xp-open="chat"', keys: 'chat rain community' },
+  { label: 'Settings', sub: 'Account, security and limits', icon: 'settings', act: 'data-view="settings"', keys: 'settings account profile password security 2fa limits responsible gambling self exclusion' },
+  { label: 'Live Support', sub: 'Talk to the team', icon: 'support', act: 'data-support', keys: 'support help live chat contact problem' },
+];
+/** a search word matches a page or promotion when one of its words starts with it ("ref" finds Refer-A-Friend) */
+const sxFold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const sxHits = (text: string, words: string[]) => { const ws = sxFold(text).split(/[^a-z0-9]+/); return words.every((w) => ws.some((x) => x.startsWith(w))); };
 let sxClose: (() => void) | null = null;
 function openSearch() {
   if (sxClose) return;
@@ -4285,10 +4307,25 @@ function openSearch() {
   const draw = () => {
     const q = input.value.trim().toLowerCase();
     if (q.length >= 2) {
-      const hits = live.filter((g) => g.name.toLowerCase().includes(q) || g.tags.some((t) => t.toLowerCase().includes(q)) || kindOf(g).includes(q));
-      body.innerHTML = hits.length
-        ? `<div class="sx-h">${hits.length} result${hits.length === 1 ? '' : 's'}</div><div class="sx-grid">${hits.map(tile).join('')}</div>`
-        : `<div class="sx-empty">${svg('search')}<b>No games found for "${esc(input.value.trim())}"</b><small>Try a game name, or slots, originals, scratch</small></div>`;
+      const words = sxFold(q).split(/\s+/).filter(Boolean);
+      // casino games, the site's pages and promotions, and the sports board, each in its own section; whichever
+      // matches best comes first (a page whose word starts with it, a game whose name does, then sports)
+      const hits = live.filter((g) => sxFold(g.name).includes(sxFold(q)) || g.tags.some((t) => sxFold(t).includes(sxFold(q))) || kindOf(g).includes(q));
+      const pages = SX_PAGES.filter((x) => sxHits(`${x.label} ${x.keys}`, words));
+      const promos = PROMOS.filter((x) => sxHits(`${x.title} ${x.sub}`, words) && !pages.some((pg) => pg.act === x.go));
+      const sp = sbOpen() ? sportsSearch(q) : { html: '', count: 0, loading: false };
+      const pageRow = (icon: string, label: string, sub: string, act: string) => `<div class="sx-r"><button type="button" class="sx-ra" ${act}><span class="sx-ic sx-pg">${svg(icon)}</span><span class="sx-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span>${svg('chev', 'ic sx-go')}</button></div>`;
+      const pg = [...pages.map((x) => pageRow(x.icon, x.label, x.sub, x.act)), ...promos.slice(0, 4).map((x) => pageRow('promos', x.title, x.sub, x.go))];
+      const secs: { score: number; html: string }[] = [];
+      if (pg.length) secs.push({ score: pages.some((x) => sxHits(x.label, words)) ? 3 : 2.2, html: `<section class="sx-sec"><div class="sx-h">Promotions and pages</div><div class="sx-list">${pg.join('')}</div></section>` });
+      if (hits.length) secs.push({ score: hits.some((g) => sxFold(g.name).startsWith(sxFold(q))) ? 2.5 : 1, html: `<section class="sx-sec"><div class="sx-h">Casino games <small>${hits.length}</small></div><div class="sx-grid">${hits.slice(0, 18).map(tile).join('')}</div></section>` });
+      if (sp.count) secs.push({ score: 2, html: `<div class="sx-sports">${sp.html}</div>` });
+      body.innerHTML = secs.length
+        ? secs.sort((a, b) => b.score - a.score).map((x) => x.html).join('') + (sp.loading ? '<div class="sx-hint">Loading sports…</div>' : '')
+        : sp.loading
+          ? '<div class="sx-hint">Loading sports…</div>'
+          : `<div class="sx-empty">${svg('search')}<b>Nothing found for "${esc(input.value.trim())}"</b><small>Try a game, a team, a league or a promotion</small></div>`;
+      if (sp.loading) setTimeout(() => input.isConnected && draw(), 700);
       return;
     }
     // games for you: what you've played and liked, topped up with the newest; trending changes daily
@@ -4317,8 +4354,10 @@ function openSearch() {
   wrap.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-sx-close]')) return close();
-    // opening a game closes the search (the lobby's own handler launches it)
+    // opening a game, a page, a match or a promotion closes the search (their own handlers do the rest); picking a
+    // price doesn't, so a few can be added from here
     if (t.closest('.tile[data-game], [data-mini]') && !t.closest('[data-fav]')) setTimeout(close, 0);
+    else if (!t.closest('[data-pick]') && t.closest('.sx-ra, [data-view], [data-sb-go]')) setTimeout(close, 0);
   });
 }
 

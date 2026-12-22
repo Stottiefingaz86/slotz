@@ -3981,6 +3981,67 @@ export const slipSize = () => slip.length;
 // ------------------------------------------------------------------ the casino Home's sports
 /** what the casino Home shows of Sports: the trending games (with their charts), popular parlays, and three games for
  *  the Sports theme card. Empty until the board is in (ctx.boardChanged fires when it arrives) */
+// ------------------------------------------------------------------ global search: the sports side
+/** lower case, accents off (Atlético finds Atletico), so a search matches however it's typed */
+const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** what the board holds for a search: live games, the week's matches, teams, leagues and futures (season winners
+ *  and the players in them). Each row opens its page; a match's prices can be picked from the results. Empty
+ *  sections are left out. Matches "lakers", "arsenal chelsea", "chiefs v bills", "nfl", "super bowl", "mahomes" */
+export function sportsSearch(q: string): { html: string; count: number; loading: boolean } {
+  if (!board) {
+    void loadBoard();
+    return { html: '', count: 0, loading: true };
+  }
+  const words = fold(q).split(/\s+|\bvs?\b\.?|@/).map((w) => w.trim()).filter((w) => w.length >= 2);
+  if (!words.length) return { html: '', count: 0, loading: false };
+  const teamText = (t: FeedFixture['home']) => fold(`${t.name} ${t.short} ${t.abbr}`);
+  const hitTeam = (t: FeedFixture['home']) => words.every((w) => teamText(t).includes(w));
+  const lgText = (id: string) => { const l = leagueOf(id); return fold(`${l?.name ?? ''} ${l?.short ?? ''} ${l?.country ?? ''} ${SPORT_NAME[l?.sport ?? ''] ?? ''}`); };
+  // a match: every word found in one of its teams, its league or its sport
+  const hitMatch = (f: FeedFixture) => words.every((w) => teamText(f.home).includes(w) || teamText(f.away).includes(w) || lgText(f.league).includes(w));
+  const all = fixtures().filter((f) => f.status !== 'final');
+  const games = all.filter(hitMatch).sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || a.start - b.start);
+  const live = games.filter((f) => f.status === 'live').slice(0, 6);
+  const later = games.filter((f) => f.status !== 'live').slice(0, 8);
+  // teams with a game this week, each with its next one
+  const teams = new Map<string, { t: FeedFixture['home']; f: FeedFixture }>();
+  for (const f of [...all].sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || a.start - b.start))
+    for (const t of [f.home, f.away]) if (hitTeam(t) && !teams.has(`${f.sport}|${t.name}`)) teams.set(`${f.sport}|${t.name}`, { t, f });
+  const leagues = (board.leagues ?? []).filter((l) => words.every((w) => lgText(l.id).includes(w))).slice(0, 6);
+  // futures by their name, their league, or a player or team in them
+  const futs: { fu: FeedFuture; who?: string }[] = [];
+  for (const fu of board.futures ?? []) {
+    const name = fold(`${fu.name} ${fu.leagueName}`);
+    if (words.every((w) => name.includes(w) || lgText(fu.league).includes(w))) futs.push({ fu });
+    else {
+      const o = fu.outcomes.find((x) => words.every((w) => fold(`${x.label} ${x.team?.name ?? ''}`).includes(w)));
+      if (o) futs.push({ fu, who: o.label });
+    }
+  }
+  const price = (f: FeedFixture) => {
+    const m = f.markets.find((x) => x.id === 'ml' || x.id === '1x2');
+    if (!m) return '';
+    const sides: [string, FeedOutcome | undefined][] = f.sport === 'soccer' ? [[f.home.abbr, m.outcomes[0]], ['Draw', m.outcomes[1]], [f.away.abbr, m.outcomes[2]]] : [[f.away.abbr, m.outcomes[1]], [f.home.abbr, m.outcomes[0]]];
+    return `<span class="sx-px">${sides.filter(([, o]) => o).map(([l, o]) => { const k = pickKey(f.id, o!.id); return `<button type="button" class="sb-tp${inSlip(k) ? ' on' : ''}${m.suspended ? ' susp' : ''}" data-pick="${c.esc(k)}"><span>${c.esc(l)}</span><b>${m.suspended ? c.svg('lock') : odds(o!.price)}</b></button>`; }).join('')}</span>`;
+  };
+  const match = (f: FeedFixture) => {
+    const lg = leagueOf(f.league);
+    const sub = f.status === 'live' ? `<span class="sx-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>${f.score ? ` · ${c.esc(f.sport === 'soccer' ? `${f.score.home}–${f.score.away}` : `${f.score.away}–${f.score.home}`)}` : ''}` : c.esc(when(f.start));
+    return `<div class="sx-r sx-m"><button type="button" class="sx-ra" data-view="sports/event/${c.esc(f.id)}"><span class="sx-ic sx-pair">${badge(f.sport === 'soccer' ? f.home : f.away, 'sm')}${badge(f.sport === 'soccer' ? f.away : f.home, 'sm')}</span><span class="sx-t"><b>${c.esc(title(f))}</b><small>${c.esc(lg?.short ?? SPORT_NAME[f.sport] ?? '')} · ${sub}</small></span></button>${price(f)}</div>`;
+  };
+  const sec = (label: string, rows: string[]) => (rows.length ? `<section class="sx-sec"><div class="sx-h">${label}</div><div class="sx-list">${rows.join('')}</div></section>` : '');
+  const teamRows = [...teams.values()].slice(0, 6).map(({ t, f }) => `<div class="sx-r"><button type="button" class="sx-ra" data-view="sports/event/${c.esc(f.id)}"><span class="sx-ic">${badge(t, 'sm')}</span><span class="sx-t"><b>${c.esc(t.name)}</b><small>${f.status === 'live' ? '<span class="sx-live"><i></i>Playing now</span>' : `Next: ${c.esc(title(f, false))} · ${c.esc(when(f.start))}`}</small></span>${c.svg('chev', 'ic sx-go')}</button></div>`);
+  const lgRows = leagues.map((l) => `<div class="sx-r"><button type="button" class="sx-ra" data-view="sports/${l.sport}/${l.id}"><span class="sx-ic">${leagueMark(l)}</span><span class="sx-t"><b>${c.esc(l.name)}</b><small>${c.esc(SPORT_NAME[l.sport] ?? '')}${l.country ? ` · ${c.esc(l.country)}` : ''} · ${all.filter((f) => f.league === l.id).length} games</small></span>${c.svg('chev', 'ic sx-go')}</button></div>`);
+  const futRows = futs.slice(0, 5).map(({ fu, who }) => `<div class="sx-r"><button type="button" class="sx-ra" data-sb-v="futures" data-sb-go="sports/${fu.sport}"><span class="sx-ic sx-trophy">${c.svg('trophy')}</span><span class="sx-t"><b>${c.esc(who ?? fu.name)}</b><small>${who ? `${c.esc(fu.name)} · ` : ''}${c.esc(fu.leagueName)}</small></span>${c.svg('chev', 'ic sx-go')}</button></div>`);
+  // the sports themselves ("foot" finds Football, and Soccer too: football to most of the world)
+  const ALIAS: Record<string, string> = { soccer: 'football futbol fútbol', football: 'american football gridiron', hockey: 'ice hockey', mma: 'ufc fighting', esports: 'gaming cs2 counter strike', basketball: 'hoops' };
+  const sportRows = [...new Set(all.map((f) => f.sport))].filter((sp) => words.every((w) => fold(`${SPORT_NAME[sp] ?? sp} ${ALIAS[sp] ?? ''}`).includes(w))).map((sp) => {
+    const n = all.filter((f) => f.sport === sp), nl = n.filter((f) => f.status === 'live').length;
+    return `<div class="sx-r"><button type="button" class="sx-ra" data-view="sports/${sp}"><span class="sx-ic sx-sp">${c.svg(SPORT_ICON[sp] ?? 'sports')}</span><span class="sx-t"><b>${c.esc(SPORT_NAME[sp] ?? sp)}</b><small>${nl ? `<span class="sx-live"><i></i>${nl} live</span> · ` : ''}${n.length} games this week</small></span>${c.svg('chev', 'ic sx-go')}</button></div>`;
+  });
+  const html = sec('Sports', sportRows) + sec('Live now', live.map(match)) + sec('Teams', teamRows) + sec('Matches', later.map(match)) + sec('Leagues', lgRows) + sec('Futures', futRows);
+  return { html, count: sportRows.length + live.length + later.length + teamRows.length + lgRows.length + futRows.length, loading: false };
+}
 export function homeMix(kind: 'events' | 'parlays'): string {
   if (!board) return '';
   if (kind === 'events') return featuredList().slice(0, 5).map(trendCard).join('');
