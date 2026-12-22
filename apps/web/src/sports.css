@@ -3027,3 +3027,9 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card:hover .sw-hero > .gbn-holo { opacity: .06; }
 /* the stack keeps its height; no deck height animation */
 .sw-deck { transition: none; }
+/* the header clips its own layers to the ticket's rounded top again (a sweep layer escaped the corners in some
+   browsers); casino art still runs below the header, with the same rounded top */
+.sw-card .sw-hero { overflow: hidden; border-radius: 22px 22px 0 0; }
+.sw-cas .sw-hero { overflow: visible; }
+.sw-cas .sw-art, .sw-cas .sw-shade, .sw-cas .sw-hero > .tk4-sh { border-radius: 22px 22px 0 0; }
+.sw-card { transform-style: flat; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
