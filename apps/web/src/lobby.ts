@@ -3318,6 +3318,7 @@ function landingPage() {
     ['trophy', 'Level-up cash', 'Paid every time you reach a new VIP level.', 'data-view="vip"'],
     ['target', 'Daily Missions', 'A mission a day and a chest on Sunday.', 'data-missions'],
     ['races', `${raceShort()} Daily Race`, `The top ${racePaid()} by wager share ${raceFull()} every day.`, 'data-race'],
+    ['ticket', 'Weekly Raffle', 'A free ticket every week, more as you play. Drawn live.', 'data-view="raffle"'],
     ['trophy', 'Tournaments', 'Freerolls and cash tournaments on our games.', 'data-view="tournaments"'],
     ['buy', 'Booster Packs', 'Open a pack for bonus rounds on our slots.', 'data-view="packs"'],
     ['refer', 'Refer-A-Friend', 'Earn on every bet your friends place.', 'data-refer'],

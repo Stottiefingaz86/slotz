@@ -6912,3 +6912,18 @@ body.page-sports .m-backrow { display: none; }
 /* Rewards drawer: Promotions takes you to another page, so it carries the "goes elsewhere" arrow */
 .rw-tabs .rw-promo { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .rw-tabs .rw-promo .ic { width: 14px; height: 14px; opacity: .8; }
+/* search: price buttons look like the sportsbook's own (a solid grey box, the price alone, lighter on hover, purple when picked).
+   the search sits outside the sportsbook page, so the colours are set here rather than taken from it */
+.sx-list .sx-px { gap: 8px; }
+.sx-list .sx-px .sb-tp { justify-content: center; width: 76px; height: 44px; padding: 0; border-radius: 12px; background: #262d34; color: var(--text); font-size: 15px; transition: background-color 150ms; }
+.sx-list .sx-px .sb-tp b { font-size: 15px; font-weight: 800; }
+.sx-list .sx-px .sb-tp:hover { background: #2f373f; }
+.sx-list .sx-px .sb-tp.on, .sx-list .sx-px .sb-tp.on:hover { background: var(--acc); color: #fff; }
+.sx-list .sx-px .sb-tp.susp { color: var(--muted); cursor: default; }
+@media (max-width: 767px) { .sx-list .sx-px .sb-tp { height: 40px; } }
+/* nine rewards: three across on desktop; two across below that, with the odd one out spanning the row */
+.lp-rw { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1099px) {
+  .lp-rw { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-rw > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

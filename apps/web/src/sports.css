@@ -2777,3 +2777,16 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
   .bc-dd:hover { background: transparent; color: var(--muted); }
   .bc-dd[aria-expanded="true"] { background: var(--s3); color: var(--text); }
 }
+/* Net card: the amount on the left, the P&L trend filling the space beside it (never underneath the amount) */
+.ac-stats .pnl { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 16px; align-content: center; }
+.ac-stats .pnl > :not(.pnl-sp) { grid-column: 1; }
+.ac-stats .pnl .pnl-sp { position: static; grid-column: 2; grid-row: 1 / span 2; align-self: end; justify-self: stretch; width: 100%; max-width: 220px; height: 40px; margin-left: auto; }
+@media (max-width: 767px) {
+  .acs-main .ac-stats .pnl { display: block; }
+  .acs-main .ac-stats .pnl .pnl-sp { max-width: none; }
+}
+@media (max-width: 767px) {
+  .ac-stats .pnl { display: block; }
+  .ac-stats .pnl .pnl-sp { display: block; width: 100%; max-width: none; height: 16px; margin-top: 4px; }
+  .ac-stats .pnl b { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
