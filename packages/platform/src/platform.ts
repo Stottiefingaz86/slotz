@@ -9349,9 +9349,17 @@ export class Platform {
     const hour = Math.floor(now / 3_600_000) * 3_600_000;
     const fails = (this.failHours.get(hour) ?? 0) + (this.failHours.get(hour - 3_600_000) ?? 0);
     if (fails >= R.failedSignins) await up({ id: `fails:${hour}`, rule: 'fails', level: 'critical', area: 'Security', title: `${fails} failed sign-ins in the last hour`, detail: 'Far more than normal: someone may be trying stolen passwords. Attack blocking is on; check Security.', link: '#/security' });
-    const srv = this.serverStats ? ((await this.serverStats(2)) as { rows?: { requests: number; errors: number }[] } | null) : null;
+    const srv = this.serverStats ? ((await this.serverStats(2)) as { uptimeSec?: number; rows?: { requests: number; errors: number }[]; errorsBy?: { route: string; status: number; n: number }[] } | null) : null;
     const rq = srv?.rows?.reduce((a, r) => a + r.requests, 0) ?? 0, er = srv?.rows?.reduce((a, r) => a + r.errors, 0) ?? 0;
-    if (rq > 100 && er / rq > 0.01) await up({ id: 'errors', rule: 'errors', level: 'critical', area: 'System', title: `${((er / rq) * 100).toFixed(1)}% of requests failing`, detail: `${er} errors in the last 2 hours. Details are in Sentry.`, link: '#/health' });
+    if (rq > 100 && er / rq > 0.01) {
+      // say what failed (the kind of request and its status), and if the server only just restarted (a deploy), say so:
+      // a few errors right after a restart are usually requests caught mid-deploy. Critical only when errors are many and sustained
+      const what = (srv?.errorsBy ?? []).slice(0, 3).map((x) => `${x.route} ×${x.n} (${x.status})`).join(', ');
+      const mins = srv?.uptimeSec != null ? Math.round(srv.uptimeSec / 60) : null;
+      const fresh = mins != null && mins < 30;
+      const serious = er >= 20 && er / rq > 0.02;
+      await up({ id: 'errors', rule: 'errors', level: serious ? 'critical' : 'warning', area: 'System', title: `${((er / rq) * 100).toFixed(1)}% of requests failing`, detail: `${er} of ${rq.toLocaleString('en-US')} requests failed with a server error in the last 2 hours${what ? `: ${what}` : ''}.${fresh ? ` The server restarted ${mins} min ago (a deploy?), so some may be requests caught mid-restart.` : ''} Site health lists them; full detail is in Sentry.`, link: '#/health' });
+    }
     if ((await this.siteStatus()).maintenance) await up({ id: 'maint', rule: 'maint', level: 'info', area: 'System', title: 'The casino is closed for maintenance', detail: 'Players see the maintenance page.', link: '#/sitestatus' });
     // sweep alerts that are no longer true close by themselves
     for (const a of (await this.store.list('alerts', { where: { status: 'open' } as Partial<AlertDoc>, limit: 2_000 })) as AlertDoc[]) if (a.auto && !live.has(a.id)) await this.store.put('alerts', { ...a, status: 'resolved' });

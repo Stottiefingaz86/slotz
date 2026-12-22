@@ -524,7 +524,7 @@ const server = createServer(async (req, res) => {
   // Site health: count every API call, its status and how long it took (health checks excluded)
   if (url.pathname !== '/api/health' && url.pathname !== '/api/ready') {
     const t0 = performance.now();
-    res.on('finish', () => track(res.statusCode, performance.now() - t0));
+    res.on('finish', () => track(res.statusCode, performance.now() - t0, url.pathname));
   }
   try {
     if (url.pathname === '/api/health' || url.pathname === '/v1/health') return json(res, 200, { ok: true, service: 'slotzi-rgs', store: store.kind, stage: process.env.SITE_STAGE === 'live' ? 'live' : 'beta', mail: MAIL_KIND, uptimeSec: Math.round((Date.now() - STARTED) / 1000), time: Date.now() });

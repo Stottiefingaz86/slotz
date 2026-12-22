@@ -7027,7 +7027,7 @@ let healthHours = 24;
 async function healthPage() {
   title('Site health');
   type Row = { hour: number; players: number; bets: number; stakeUsd: number; ggrUsd: number; logins: number; signups: number; deposits: number; depositUsd: number; games: number };
-  type Srv = { startedAt: number; uptimeSec: number; memoryMb: number; rows: { hour: number; requests: number; errors: number; p50: number | null; p95: number | null }[] };
+  type Srv = { startedAt: number; uptimeSec: number; memoryMb: number; rows: { hour: number; requests: number; errors: number; p50: number | null; p95: number | null }[]; errorsBy?: { route: string; status: number; n: number; last: number }[] };
   const h = await call<{ hours: number; onlineNow: number | null; rows: Row[]; server: Srv | null; store: string }>('siteHealth', { hours: healthHours });
   const lab = (t: number) => {
     const d = new Date(t);
@@ -7062,6 +7062,7 @@ async function healthPage() {
       ${card('Wagered', 'stk', lg([['Wagered', SERIES[2]!]]))}
     </section>
     ${srv ? `<section class="cols2">${card('Server requests and errors', 'req', lg([['Requests', SERIES[2]!], ['Errors', SERIES[4]!]]))}${card('Response time', 'lat', lg([['Typical (p50)', SERIES[1]!], ['Slowest 5% (p95)', SERIES[3]!]]))}</section>
+      ${srv.errorsBy?.length ? `<div class="card"><div class="card-h"><h2>What failed</h2><span class="muted small">Server errors by kind of request, in this window</span></div><table class="tbl"><thead><tr><th>Request</th><th>Status</th><th class="r">Times</th><th class="r">Last</th></tr></thead><tbody>${srv.errorsBy.map((x) => `<tr><td class="mono">${esc(x.route)}</td><td>${x.status === 500 ? '500 server error' : x.status === 502 ? '502 bad gateway' : x.status === 503 ? '503 unavailable' : x.status === 504 ? '504 timed out' : x.status}</td><td class="r num">${num(x.n)}</td><td class="r muted">${ago(x.last)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <p class="muted small">Server: up ${up(srv.uptimeSec)} (since ${dateTime(srv.startedAt)}), ${num(srv.memoryMb)} MB memory, ${esc(h.store)} database. Traffic numbers restart with the server. Errors go to Sentry once it's connected.</p>`
       : `<div class="card"><div class="empty small">Server speed, errors and uptime appear here once the casino server is running (Render). This preview runs in your browser.</div></div>`}`);
   const draw = (key: string, series: { name: string; values: (number | null)[]; color: string }[], fmt: (v: number) => string) => {
