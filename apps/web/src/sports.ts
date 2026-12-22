@@ -381,8 +381,12 @@ function slipRoot() {
         return paintSlip();
       }
       if (a === 'more') {
+        // related bets as a swipe deck; with none to offer, back to the board
+        const legs = receipt.bets.flatMap((b) => b.legs.map((l) => ({ fid: l.fid, mid: l.mid })));
         clearReceipt();
-        return closeSlip();
+        closeSlip();
+        if (!openSwipe(legs)) return;
+        return;
       }
       if (a === 'share') {
         const b = receipt.bets.reduce((x, y) => (y.legs.length > x.legs.length ? y : x));
@@ -2787,6 +2791,158 @@ function paintPass() {
     body.innerHTML = html;
     placeNotch(body);
   }
+}
+// ------------------------------------------------------------------ More picks: a swipe deck of related bets
+type Swipe = { fid: string; mid: string; oid: string; why: string };
+/** bets related to the ones just placed: the same game's other markets, the same league's next games, the teams' next games */
+function relatedPicks(src: { fid: string; mid: string }[]): Swipe[] {
+  const out: Swipe[] = [];
+  const taken = new Set(slip.map((p) => p.key));
+  const used = new Set(src.map((p) => `${p.fid}|${p.mid}`));
+  const fav = (m: FeedMarket) => [...m.outcomes].sort((a, b) => dec(a.price) - dec(b.price))[0];
+  const add = (f: FeedFixture, m: FeedMarket, why: string) => {
+    if (m.suspended || f.status === 'final' || used.has(`${f.id}|${m.id}`)) return false;
+    const o = fav(m);
+    if (!o || taken.has(pickKey(f.id, o.id))) return false;
+    used.add(`${f.id}|${m.id}`);
+    out.push({ fid: f.id, mid: m.id, oid: o.id, why });
+    return true;
+  };
+  const games = [...new Set(src.map((p) => p.fid))].map((id) => events.get(id)?.fixture ?? fixtureNow(id)).filter((f): f is FeedFixture => !!f && f.status !== 'final');
+  const all = fixtures().filter((f) => f.status !== 'final');
+  const main = (f: FeedFixture) => f.markets.find((m) => m.id === 'ml' || m.id === '1x2');
+  // the same game: its other main markets first (spread, total, both teams to score), then a few more
+  for (const f of games) {
+    let n = 0;
+    for (const id of ['spread', 'total', 'btts', 'ml', '1x2']) {
+      const m = f.markets.find((x) => x.id === id);
+      if (m && add(f, m, 'Same game')) n++;
+    }
+    for (const m of f.markets) if (n < 4 && add(f, m, 'Same game')) n++;
+  }
+  // the teams' next games
+  for (const f of games) {
+    const teams = new Set([f.home.name, f.away.name]);
+    for (const x of all.filter((x) => x.id !== f.id && (teams.has(x.home.name) || teams.has(x.away.name))).sort((a, b) => a.start - b.start).slice(0, 2)) {
+      const m = main(x);
+      if (m) add(x, m, `${teams.has(x.home.name) ? x.home.short || x.home.name : x.away.short || x.away.name} next`);
+    }
+  }
+  // the same league's next games
+  for (const f of games) {
+    const lg = leagueOf(f.league);
+    for (const x of all.filter((x) => x.league === f.league && x.id !== f.id).sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live') || a.start - b.start).slice(0, 5)) {
+      const m = main(x);
+      if (m) add(x, m, `More ${lg?.short ?? 'like this'}`);
+    }
+  }
+  return out.slice(0, 14);
+}
+function swipeCard(w: Swipe, i: number) {
+  const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
+  const m = f?.markets.find((x) => x.id === w.mid);
+  const o = m?.outcomes.find((x) => x.id === w.oid);
+  if (!f || !m || !o) return '';
+  const lg = leagueOf(f.league);
+  const [a, b] = f.sport === 'soccer' || f.sport === 'mma' || f.sport === 'esports' ? [f.home, f.away] : [f.away, f.home];
+  const ln = o.line === undefined || /^(ml|1x2|btts)$/.test(m.id) || o.label.includes(String(o.line)) ? '' : ` ${/total/.test(m.id) ? '' : o.line > 0 ? '+' : ''}${o.line}`;
+  return `<article class="sw-card" data-sw="${i}" style="--i:${i}">
+    <header class="sw-top">${lg ? `${lgMark(lg, f.sport)}<span>${c.esc(lg.short)}</span>` : ''}<em>${c.esc(w.why)}</em></header>
+    <div class="sw-teams">${badge(a)}<span class="sw-vs">${f.status === 'live' ? `<i class="sb-ldot"></i>${c.esc(f.clock ?? 'Live')}` : c.esc(when(f.start))}</span>${badge(b)}</div>
+    <b class="sw-match">${c.esc(title(f))}</b>
+    <div class="sw-pick"><small>${c.esc(m.name)}</small><b>${c.esc(o.label + ln)}</b><span class="sw-price">${odds(o.price)}</span></div>
+    <i class="sw-stamp add" aria-hidden="true">Add</i><i class="sw-stamp skip" aria-hidden="true">Skip</i>
+  </article>`;
+}
+/** the deck: drag (or tap) right to add to the slip, left to skip; arrow keys too */
+function openSwipe(src: { fid: string; mid: string }[]) {
+  const deck = relatedPicks(src);
+  if (!deck.length || !c.modal) return false;
+  let at = 0, added = 0;
+  const { panel, close } = c.modal(`<div class="sw">
+      <header class="sw-h"><b>More picks</b><span>Bets that go with yours. Swipe right to add, left to skip.</span></header>
+      <div class="sw-deck" data-sw-deck>${deck.map(swipeCard).join('')}<div class="sw-end" data-sw-end><b>That’s every pick for now</b><span data-sw-sum></span><button type="button" class="lo-go" data-sw-slip>Open bet slip</button></div></div>
+      <div class="sw-btns"><button type="button" class="sw-no" data-sw-no aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><span class="sw-n" data-sw-n></span><button type="button" class="sw-yes" data-sw-yes aria-label="Add to bet slip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    </div>`, { onClose: () => document.removeEventListener('keydown', key) });
+  panel.classList.add('sw-panel');
+  const cards = () => [...panel.querySelectorAll<HTMLElement>('.sw-card')];
+  const top = () => cards().find((x) => Number(x.dataset.sw) === at && !x.dataset.gone);
+  const count = () => {
+    const n = panel.querySelector<HTMLElement>('[data-sw-n]')!;
+    n.textContent = at < deck.length ? `${at + 1} of ${deck.length}` : '';
+    const end = at >= deck.length;
+    panel.querySelector<HTMLElement>('[data-sw-end]')!.classList.toggle('on', end);
+    panel.querySelector<HTMLElement>('.sw-btns')!.classList.toggle('done', end);
+    panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} added to your bet slip` : 'Nothing added';
+  };
+  // decide the top card: fly it off that way, and add it if it went right
+  const decide = (yes: boolean) => {
+    const el = top();
+    if (!el) return;
+    el.dataset.gone = '1';
+    el.style.transition = 'transform 280ms cubic-bezier(.2,.7,.3,1), opacity 280ms';
+    el.style.transform = `translateX(${yes ? 130 : -130}%) rotate(${yes ? 18 : -18}deg)`;
+    el.style.opacity = '0';
+    if (yes) {
+      const w = deck[at]!;
+      const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
+      const m = f?.markets.find((x) => x.id === w.mid);
+      const o = m?.outcomes.find((x) => x.id === w.oid);
+      if (f && m && o && !inSlip(pickKey(f.id, o.id))) {
+        // the price flies from the card into the slip, like any pick
+        pickFrom = { r: el.querySelector('.sw-price')!.getBoundingClientRect(), text: odds(o.price) };
+        togglePick(f, m, o);
+        added++;
+      }
+    }
+    at++;
+    setTimeout(() => el.remove(), 300);
+    count();
+  };
+  // dragging the top card: it follows the finger, tilts, and shows Add or Skip
+  let drag: { id: number; x: number; el: HTMLElement } | null = null;
+  panel.addEventListener('pointerdown', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.sw-card');
+    if (!el || el !== top()) return;
+    drag = { id: e.pointerId, x: e.clientX, el };
+    el.setPointerCapture(e.pointerId);
+    el.style.transition = 'none';
+  });
+  panel.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    drag.el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+    drag.el.style.setProperty('--add', String(Math.max(0, Math.min(1, dx / 110))));
+    drag.el.style.setProperty('--skip', String(Math.max(0, Math.min(1, -dx / 110))));
+  });
+  const up = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, el = drag.el;
+    drag = null;
+    if (Math.abs(dx) > 110) return decide(dx > 0);
+    el.style.transition = 'transform 220ms cubic-bezier(.2,.7,.3,1)';
+    el.style.transform = '';
+    el.style.setProperty('--add', '0');
+    el.style.setProperty('--skip', '0');
+  };
+  panel.addEventListener('pointerup', up);
+  panel.addEventListener('pointercancel', up);
+  panel.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-sw-yes]')) decide(true);
+    else if (t.closest('[data-sw-no]')) decide(false);
+    else if (t.closest('[data-sw-slip]')) {
+      close();
+      openSlip();
+    }
+  });
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowRight') decide(true);
+    else if (e.key === 'ArrowLeft') decide(false);
+  };
+  document.addEventListener('keydown', key);
+  count();
+  return true;
 }
 function openPass(id: string) {
   const b = bets.find((x) => x.id === id);
