@@ -1067,7 +1067,7 @@ function parlaysPage(sport?: string, league?: string) {
     .sort(sorts[parView.sort] ?? sorts.top);
   const on = (parView.kind !== 'all' ? 1 : 0) + (sp !== 'all' ? 1 : 0) + (lg !== 'all' ? 1 : 0);
   const what = [parView.kind !== 'all' ? P_KINDS.find((x) => x[0] === parView.kind)![1] : '', sp !== 'all' ? SPORT_NAME[sp] ?? sp : '', lg !== 'all' ? leagueOf(lg)?.short ?? lg : ''].filter(Boolean).join(', ');
-  const bar = `<div class="sb-bf"><span class="sb-bfs">${list.length} parlay${list.length === 1 ? '' : 's'}${what ? ` · ${c.esc(what)}` : ''}</span><div class="sb-bfr">
+  const bar = `<div class="sb-bf"><span class="sb-bfs"><b>${list.length} parlay${list.length === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr">
     <button type="button" class="sb-bfb${on ? ' set' : ''}" data-sb-pfpop="${c.esc(sport ?? '')}|${c.esc(league ?? '')}" aria-haspopup="dialog">${FILTER_SVG}<span>Filter</span>${on ? `<i>${on}</i>` : ''}</button>
     <span class="sb-sortw sb-bfw"><button type="button" class="sb-bfb${parView.sort !== 'top' ? ' set' : ''}" data-sb-bfb="psort" aria-haspopup="menu">${SORT_SVG}<span>Sort</span></button><span class="sb-sortm" data-sb-bfm="psort" hidden role="menu">${P_SORTS.map(([v, l]) => `<button type="button" role="menuitemradio" aria-checked="${v === parView.sort}" data-sb-bf="psort:${v}">${l}${v === parView.sort ? c.svg('check') : ''}</button>`).join('')}</span></span>
   </div></div>`;
@@ -2355,7 +2355,7 @@ function betBar(shown: number) {
   const on = (betView.kind !== 'all' ? 1 : 0) + (betView.sport !== 'all' ? 1 : 0);
   const what = [betView.kind !== 'all' ? BET_KINDS.find((x) => x[0] === betView.kind)![1] : '', betView.sport !== 'all' ? SPORT_NAME[betView.sport] ?? betView.sport : ''].filter(Boolean).join(', ');
   const sortName = BET_SORTS.find((x) => x[0] === betView.sort)![1];
-  return `<div class="sb-bf"><span class="sb-bfs">${shown} bet${shown === 1 ? '' : 's'}${what ? ` · ${c.esc(what)}` : ''}</span><div class="sb-bfr">
+  return `<div class="sb-bf"><span class="sb-bfs"><b>${shown} bet${shown === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr">
     <button type="button" class="sb-bfb${on ? ' set' : ''}" data-sb-bfpop aria-haspopup="dialog">${FILTER_SVG}<span>Filter</span>${on ? `<i>${on}</i>` : ''}</button>
     <span class="sb-sortw sb-bfw"><button type="button" class="sb-bfb${betView.sort !== 'new' ? ' set' : ''}" data-sb-bfb="sort" aria-haspopup="menu" aria-label="Sort: ${sortName}">${SORT_SVG}<span>Sort</span></button><span class="sb-sortm" data-sb-bfm="sort" hidden role="menu">${BET_SORTS.map(([v, l]) => `<button type="button" role="menuitemradio" aria-checked="${v === betView.sort}" data-sb-bf="sort:${v}">${l}${v === betView.sort ? c.svg('check') : ''}</button>`).join('')}</span></span>
   </div></div>`;
@@ -2503,7 +2503,6 @@ function betCard3(b: Bet) {
     <div class="sb-b3m"><span>Bet ID ${betNo(b)}</span><span>${at}</span></div></article>`;
 }
 // ------------------------------------------------------------------ a bet as a wallet pass (My Bets: tap a row)
-const passBars = (id: string) => Array.from({ length: 46 }, (_, i) => `<i style="width:${(hashStr(`${id}${i}`) % 3) + 1}px"></i>`).join('');
 /** one pick on the ticket, on one line: its mark, the pick, the market with the score or start, the price */
 function passLeg(b: Bet, l: Pick) {
   const r = b.results[l.key];
@@ -2538,7 +2537,7 @@ function betPass(b: Bet) {
     <div class="wp-tear" aria-hidden="true"></div>
     <div class="wp-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w${b.status === 'lost' ? ' z' : ''}"><small>${back[0]}</small><b>${back[1]}</b></span></div>
     ${cash}
-    <div class="wp-code"><span class="wp-bars" aria-hidden="true">${passBars(b.id)}</span><small><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}${b.settledAt && b.status !== 'open' ? ` · graded ${at(b.settledAt)}` : ''}</span></small></div>
+    <div class="wp-id"><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}</span></div>
   </div>`;
 }
 let pass: { id: string; panel: HTMLElement; close: () => void } | null = null;
