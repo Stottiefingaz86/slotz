@@ -4075,6 +4075,8 @@ async function refreshSite() {
       const mk = d.brand.mark ?? d.brand.logo;
       state.mark = /^(data:|https?:)/.test(mk) ? mk : `./${mk}`;
       state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
+    // the logo as a CSS value too: Bet Stacks' tickets behind wear it as a card back
+    document.documentElement.style.setProperty('--brand-logo', `url("${new URL(state.logo, document.baseURI).href}")`);
     }
     state.games = d.games.sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || scratchLast(a) - scratchLast(b) || b.releasedAt.localeCompare(a.releasedAt));
     $('[data-feed]').hidden = content.feed?.on === false || isSports(state.view);
@@ -6654,6 +6656,8 @@ async function boot() {
     const mk = d.brand.mark ?? d.brand.logo;
     state.mark = /^(data:|https?:)/.test(mk) ? mk : `./${mk}`;
     state.logo = /^(data:|https?:)/.test(d.brand.logo) ? d.brand.logo : `./${d.brand.logo}`;
+    // the logo as a CSS value too: Bet Stacks' tickets behind wear it as a card back
+    document.documentElement.style.setProperty('--brand-logo', `url("${new URL(state.logo, document.baseURI).href}")`);
   }
   // closed for maintenance: a page of its own and nothing else; a notice shows as a strip across the top
   const site = await state.api.call<SiteStatus>('lobby', 'siteStatus', { playerId: state.player }).catch(() => null);

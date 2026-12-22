@@ -3033,3 +3033,8 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-cas .sw-hero { overflow: visible; }
 .sw-cas .sw-art, .sw-cas .sw-shade, .sw-cas .sw-hero > .tk4-sh { border-radius: 22px 22px 0 0; }
 .sw-card { transform-style: flat; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+/* the tickets behind: a card back, the Raw logo faded in the middle (seen as the top one flies off, until the next
+   one's contents come up) */
+.sw-card::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--brand-logo) center 46% / 38% auto no-repeat; opacity: 0; filter: grayscale(1) brightness(1.4); transition: opacity .18s; }
+.sw-card:not([data-pos="0"])::after { opacity: .13; }
+.sw-cas::after { z-index: 3; }
