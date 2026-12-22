@@ -2884,7 +2884,7 @@ function swipeCard(w: Swipe, i: number, n: number) {
     <i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-yes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Add to slip</button></div>
     <div class="wp-id"><span>Swipe to skip</span><span data-sw-cap></span></div>
-    <i class="sw-stamp skip" aria-hidden="true">Skip</i>
+    <i class="sw-stamp skip" aria-hidden="true">Skip</i><i class="sw-stamp add" aria-hidden="true">Added</i>
   </article>`;
 }
 /** a casino card: the same ticket, its header the game's art like a banner; free bets to claim, or just the game */
@@ -3104,6 +3104,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     if (!el) return;
     cancelAnimationFrame(raf);
     el.dataset.gone = '1';
+    if (yes) el.style.setProperty('--add', '1');
     // its lightning stops as it's thrown (a canvas redrawn under a moving card costs every frame)
     el.querySelectorAll('canvas').forEach((cv) => cv.remove());
     const gone = deck[at]?.casino;
@@ -3125,9 +3126,10 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       const off = offs.get(at);
       if (f && m && o && !inSlip(pickKey(f.id, o.id))) {
         const pr = el.querySelector('[data-sw-price]')!.getBoundingClientRect();
+        void pr;
         const put = (boost?: Off) => {
-          // the price flies from the card into the slip, like any pick; a boosted one keeps its boosted price
-          pickFrom = { r: pr, text: odds(boost?.price ?? o.price) };
+          // into the slip without the flying price (the slip is behind the deck's veil): the ticket's Added stamp says it
+          pickFrom = null;
           togglePick(f, m, o);
           const sp = slip.find((x) => x.key === pickKey(f.id, o.id));
           if (sp && boost) {

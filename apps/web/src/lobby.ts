@@ -177,6 +177,8 @@ const CUSTOM: Record<string, string> = {
   // a card standing in front of another, a heart cut through it
   casino: '<path fill="currentColor" opacity=".45" d="M4.6 5.2h3.2v13.6H4.6a1.8 1.8 0 0 1-1.8-1.8V7a1.8 1.8 0 0 1 1.8-1.8Z"/><path fill="currentColor" fill-rule="evenodd" d="M10.4 3h8.2a2.4 2.4 0 0 1 2.4 2.4v13.2a2.4 2.4 0 0 1-2.4 2.4h-8.2A2.4 2.4 0 0 1 8 18.6V5.4A2.4 2.4 0 0 1 10.4 3Zm4.1 13.9c.33 0 .64-.12.88-.33 2.2-1.87 3.72-3.27 3.72-5.04a2.5 2.5 0 0 0-2.5-2.5c-.88 0-1.66.44-2.1 1.1a2.55 2.55 0 0 0-2.1-1.1 2.5 2.5 0 0 0-2.5 2.5c0 1.77 1.52 3.17 3.72 5.04.24.21.55.33.88.33Z"/>',
   refer: '<circle fill="currentColor" cx="9" cy="7.6" r="3.6"/><path fill="currentColor" d="M2.4 18.6c0-3.4 2.95-6.1 6.6-6.1s6.6 2.7 6.6 6.1c0 .6-.45 1-1 1H3.4c-.55 0-1-.4-1-1Z"/><path fill="currentColor" d="M18.4 5.6c.55 0 1 .45 1 1v1.9h1.9a1 1 0 1 1 0 2h-1.9v1.9a1 1 0 1 1-2 0v-1.9h-1.9a1 1 0 1 1 0-2h1.9V6.6c0-.55.45-1 1-1Z"/>',
+  // two playing cards, the front one with a spade cut out (Table Games)
+  cards: '<path fill="currentColor" opacity=".55" d="M3.6 7.3 8.9 5.2l-.2 12.1-3.1 1.2a1.5 1.5 0 0 1-1.9-.9L2.7 9.2a1.5 1.5 0 0 1 .9-1.9Z"/><path fill="currentColor" fill-rule="evenodd" d="M11.5 2.5h7A2.5 2.5 0 0 1 21 5v14a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 9 19V5a2.5 2.5 0 0 1 2.5-2.5Zm3.5 5.6c-.9 1.3-3 2.6-3 4.4 0 1.1.9 1.9 1.9 1.9.3 0 .5-.1.7-.2l-.5 1.8h1.8l-.5-1.8c.2.1.4.2.7.2 1 0 1.9-.8 1.9-1.9 0-1.8-2.1-3.1-3-4.4Z"/>',
   // a raffle ticket: notched either side, a star cut through it, a perforated stub
   ticket: '<path fill="currentColor" fill-rule="evenodd" d="M4.5 5h15A2.5 2.5 0 0 1 22 7.5v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-2.2a2.3 2.3 0 0 0 0-4.6V7.5A2.5 2.5 0 0 1 4.5 5Zm4.8 4 .82 2.17 2.32.11-1.81 1.45.61 2.24-1.94-1.27-1.94 1.27.61-2.24-1.81-1.45 2.32-.11L9.3 9Zm6.2-1.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Zm0 3.5h1.2v2h-1.2v-2Z"/>',
   // the menu: a side panel (the drawer it opens)
@@ -3229,7 +3231,7 @@ function syncDock() {
 // ------------------------------------------------------------------ Home: the landing page
 /** game themes for the home page's theme picker; a theme is a rule, so new games join by themselves */
 const THEMES: { key: string; name: string; icon: string; has: (g: LobbyGame) => boolean }[] = [
-  { key: 'mining', name: 'Mining & Gems', icon: 'gem', has: (g) => ['lantern-lode', 'emerald-fortune', 'gold-bullion'].includes(g.id) || /gem|mine|gold|lode/i.test(g.name) },
+  { key: 'table', name: 'Table Games', icon: 'cards', has: (g) => ['blackjack', 'roulette', 'craps'].includes(g.mechanic) },
   { key: 'instant', name: 'Instant Wins', icon: 'bolt', has: (g) => kindOf(g) === 'originals' },
   { key: 'scratch', name: 'Scratch & Win', icon: 'scratch', has: (g) => kindOf(g) === 'scratch' },
   { key: 'big', name: 'Big Win Hunters', icon: 'crown', has: (g) => g.maxWinX >= 5000 && kindOf(g) !== 'originals' },
@@ -4005,7 +4007,7 @@ let newsShown = '';
 /** announcements that ship with the site: shown once to everyone after the release that adds them (on top of the
  *  back office's own; one there with the same id replaces it) */
 const BUILT_IN_NEWS: NonNullable<Content['news']> = [
-  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 20 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 23, 9) },
+  { id: 'bet-stacks-launch', on: true, title: 'New: Bet Stacks', body: 'A stack of picks made for you, from the teams and leagues you bet on. Each one is boosted for 20 seconds: add it or swipe it away. There are free bets on our games in there too.', image: 'art/banners/bet-stacks-news.jpg', cta: 'Open Bet Stacks', link: 'view:betstacks', audience: 'all', at: Date.UTC(2026, 11, 23, 9) },
 ];
 function nextNews(force?: string) {
   const own = content.news ?? [];

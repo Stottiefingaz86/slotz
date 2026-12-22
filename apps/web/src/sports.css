@@ -2962,3 +2962,21 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
    and the stack doesn't animate height (that re-lays out every frame) */
 .modal:has(> .sw-panel) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6, 8, 12, .8); }
 .sw-card { transition: transform .38s cubic-bezier(.22, .9, .3, 1), opacity .3s, background-color .3s; }
+/* casino card: the game's art runs down behind the game row and fades out slowly, with no hard edge where the header
+   ends (no fill of its own, so the ticket's contour shows evenly all the way down) */
+.sw-cas .sw-hero { overflow: visible; background: none; min-height: 150px; }
+.sw-cas .sw-art { height: calc(100% + 110px); -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .85) 40%, rgba(0, 0, 0, .35) 70%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .85) 40%, rgba(0, 0, 0, .35) 70%, transparent 100%); }
+.sw-cas .sw-shade { height: calc(100% + 110px); background: linear-gradient(90deg, rgba(28, 33, 38, .96) 0%, rgba(28, 33, 38, .8) 42%, rgba(28, 33, 38, .3) 100%); }
+.sw-cas .sw-hero .gbn-holo, .sw-cas .sw-hero .gbn-glare { bottom: -110px; }
+.sw-cas .wp-legs, .sw-cas .wp-tear, .sw-cas .wp-sum, .sw-cas .sw-bar, .sw-cas .sw-btns, .sw-cas .wp-id { position: relative; z-index: 2; }
+/* Bet Stacks pop-up: pinned near the top, so a ticket of another height never makes the whole thing jump */
+.modal:has(> .sw-panel) { align-items: start; place-items: start center; padding-top: max(28px, 7vh); }
+/* inside a ticket (masked for its side bites), foil without blend modes: some browsers blend a masked element's
+   children with the page behind it, which showed the page through the ticket */
+.sw-hero .gbn-holo { mix-blend-mode: normal; opacity: .06; }
+.sw-card:hover .sw-hero .gbn-holo { opacity: .1; }
+.sw-hero .gbn-glare { mix-blend-mode: normal; }
+.sw-stamp.add { left: 50%; right: auto; transform: translateX(-50%) rotate(-8deg); color: #3ddc97; box-shadow: inset 0 0 0 2.5px #3ddc97; opacity: var(--add, 0); background: rgba(14, 17, 20, .6); }
+/* the next ticket's contents come up at once as it moves to the top (no blank beat) */
+.sw-card:not([data-pos="0"]) > * { transition: opacity .12s; }
+.sw-card[data-pos="0"] > * { transition: opacity .14s; }

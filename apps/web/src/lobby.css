@@ -7003,3 +7003,10 @@ body.page-sports .m-backrow { display: none; }
 .lp-th > .gbn-holo, .lp-th > .gbn-glare { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; }
 .lp-th:hover > .gbn-holo { opacity: .22; }
 .lp-th > .lp-th-h, .lp-th > .lp-th-go { z-index: 2; }
+/* Bet Stacks banner: a purple tinge, like the Power Monger banner (violet light low left and high right) */
+.gbn-bs { background: #120f1f; }
+.gbn-bsv { background:
+  radial-gradient(90% 120% at 8% 115%, rgba(124, 58, 237, .5), transparent 62%),
+  radial-gradient(70% 90% at 85% 15%, rgba(160, 120, 255, .3), transparent 60%),
+  linear-gradient(90deg, rgba(18, 13, 34, .96) 0%, rgba(22, 15, 42, .78) 40%, rgba(30, 18, 62, .22) 82%); }
+.gbn-bsw .lp-th-wall { opacity: .6; }
