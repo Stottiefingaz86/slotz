@@ -2208,3 +2208,22 @@ body.bo .seg a.on { background: var(--lo-btn-h); }
 .vs-c.warn { background: rgba(245, 180, 82, 0.12); color: #f5c06b; }
 .vs-c.bad { background: rgba(255, 107, 107, 0.12); color: #ff9a9a; }
 .vs-ref { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* why NGR and GGR moved: the findings, and the walk from last period's number to this one */
+body.bo .wfl { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+body.bo .wf { display: grid; grid-template-columns: 10px 1fr; gap: 12px; align-items: baseline; font-size: 14px; line-height: 1.45; color: var(--text-2, #c9d1d9); }
+body.bo .wf b { color: var(--text, #f3f5f7); }
+body.bo .wf > i { width: 8px; height: 8px; border-radius: 50%; background: #8a94a0; transform: translateY(-1px); }
+body.bo .wf.bad > i { background: #ff5c7a; } body.bo .wf.warn > i { background: #ffb35c; } body.bo .wf.good > i { background: #3ee08f; }
+body.bo .wb { display: grid; gap: 6px; }
+body.bo .wb-r { display: grid; grid-template-columns: minmax(130px, 210px) 1fr 96px; align-items: center; gap: 14px; min-height: 34px; }
+body.bo .wb-l { display: flex; flex-direction: column; font-size: 13.5px; font-weight: 600; }
+body.bo .wb-l small { font-size: 11.5px; font-weight: 500; color: var(--muted, #8a94a0); }
+body.bo .wb-t { position: relative; height: 18px; }
+body.bo .wb-0 { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgba(255, 255, 255, .14); }
+body.bo .wb-b { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #8a94a0; }
+body.bo .wb-r.up .wb-b { background: #3ee08f; } body.bo .wb-r.down .wb-b { background: #ff5c7a; } body.bo .wb-r.tot .wb-b { background: #c9d3dc; }
+body.bo .wb-r.tot .wb-l { font-weight: 800; }
+body.bo .wb-v { text-align: right; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+body.bo .wb-r.up .wb-v { color: #3ee08f; } body.bo .wb-r.down .wb-v { color: #ff5c7a; }
+body.bo .dd-big.neg { color: #ff5c7a; }

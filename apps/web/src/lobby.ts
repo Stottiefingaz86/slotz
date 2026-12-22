@@ -665,7 +665,7 @@ function shell() {
     <section class="hero" data-hero></section>
     <section class="gbn" data-promos></section>
     <div class="filter">
-      <label class="search">${svg('search')}<input type="search" placeholder="Search ${esc(state.studio)}" data-q aria-label="Search games"><kbd>Cmd + K</kbd></label>
+      <label class="search">${svg('search')}<input type="search" placeholder="Search Games, Sports, Teams, Promotions" data-q aria-label="Search games, sports, teams and promotions"><kbd>Cmd + K</kbd></label>
     </div>
     <nav class="tabs" aria-label="Categories">${CASINO_TABS.map((v) => `<button data-view="${v.id}">${svg(v.icon)}<span>${v.label}</span></button>`).join('')}</nav>
     <nav class="tabs ptabs" aria-label="Promotions">${PROMO_TABS.map((v) => ('soon' in v ? `<span class="pt-soon" aria-disabled="true">${svg(v.icon)}<span>${v.label}</span><i class="soon-tag">Soon</i></span>` : `<button ${v.view === 'refer' ? 'data-refer data-view-tab="refer"' : `data-view="${v.view}"`}>${svg(v.icon)}<span>${v.label}</span></button>`)).join('')}</nav>
@@ -4271,7 +4271,7 @@ function openSearch() {
   wrap.className = 'sx';
   wrap.innerHTML = `<div class="sx-bg" data-sx-close></div>
     <div class="sx-panel" role="dialog" aria-modal="true" aria-label="Search games">
-      <div class="sx-top"><label class="sx-in">${svg('search')}<input data-sxq placeholder="Search ${esc(state.studio)}" autocomplete="off" spellcheck="false" enterkeyhint="search"></label><button class="sx-x" data-sx-close aria-label="Close search">${svg('close')}</button></div>
+      <div class="sx-top"><label class="sx-in">${svg('search')}<input data-sxq placeholder="Search Games, Sports, Teams, Promotions" autocomplete="off" spellcheck="false" enterkeyhint="search"></label><button class="sx-x" data-sx-close aria-label="Close search">${svg('close')}</button></div>
       <div class="sx-body" data-sx-body></div>
     </div>`;
   document.body.appendChild(wrap);

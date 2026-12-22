@@ -505,6 +505,8 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   verifyRound: A('read', (p, a) => p.verify(a.id)),
   replayUrl: A('read', (p, a) => p.replaySession(a.id)),
   bonusReport: A('read', (p, a) => p.bonusReport(Number(a.from), Number(a.to ?? Date.now()))),
+  // why NGR and GGR moved: both periods side by side, bonuses by type, games, who got the bonuses (Performance deep dives)
+  revenueWhy: A('read', (p, a) => p.revenueWhy(Number(a.days ?? 30))),
   biReport: A('read', (p, a) => p.biReport(Number(a.days ?? 30), !!a.live)),
   roundRecord: A('read', (p, a) => p.roundRecord(String(a.id))),
   roundContext: A('read', (p, a) => p.roundContext(String(a.id))),

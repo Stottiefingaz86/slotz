@@ -8303,12 +8303,14 @@ function biDelta(c: number | null, p: number | null, goodUp = true, points = fal
   return `<span class="delta ${d > 0 === goodUp ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d * 100).toFixed(1)}%<small> vs before</small></span>`;
 }
 /** stats that open a deep dive (trend, splits, spread, top players) when clicked */
-const DD_BY_LABEL: Record<string, string> = { 'Average deposit': 'avgDeposit', 'Average bet': 'avgBet', GGR: 'ggr', Turnover: 'turnover', 'Net deposits': 'netDeposits', 'Active players': 'active', 'Players a day': 'active', 'New sign-ups': 'newPlayers', 'First deposits': 'firstDeposits', 'Sign-up to deposit': 'conversion', 'Rounds per player': 'rounds', 'Games tried': 'games', 'Have deposited': 'depositors', Deposits: 'deposits', 'Have played': 'active' };
+const DD_BY_LABEL: Record<string, string> = { NGR: 'ngr', 'Average deposit': 'avgDeposit', 'Average bet': 'avgBet', GGR: 'ggr', Turnover: 'turnover', 'Net deposits': 'netDeposits', 'Active players': 'active', 'Players a day': 'active', 'New sign-ups': 'newPlayers', 'First deposits': 'firstDeposits', 'Sign-up to deposit': 'conversion', 'Rounds per player': 'rounds', 'Games tried': 'games', 'Have deposited': 'depositors', Deposits: 'deposits', 'Have played': 'active' };
 const biKpi = (label: string, value: string, delta: string, hint: string, dd = DD_BY_LABEL[label]) =>
   dd ? `<div class="kpi kpi-dd" title="${esc(hint)} · click for the detail" data-dd="${dd}" role="button" tabindex="0"><span>${label}<i class="dd-ic" aria-hidden="true">↗</i></span><b>${value}</b>${delta}</div>` : `<div class="kpi" title="${esc(hint)}"><span>${label}</span><b>${value}</b>${delta}</div>`;
 type DeepDive = { metric: string; label: string; fmt: 'usd' | 'usd2' | 'num' | 'pct'; days: number; value: number | null; series: { day: string; value: number | null }[]; splits: Record<string, { key: string; value: number | null; players: number }[]>; dist: { label: string; count: number }[] | null; top: { playerId: string; name: string; value: number; depositUsd: number; turnoverUsd: number; rounds: number; vipLevel: number }[]; bottom: { playerId: string; name: string; value: number }[] };
 /** a stat opened up in a pop-up: trend by day, splits, the spread behind it, and the players who make it */
-async function deepDive(metric: string) {
+async function deepDive(metric: string, plain = false) {
+  // NGR and GGR open "why it moved" first; its button leads here for the trend and splits
+  if (!plain && (metric === 'ngr' || metric === 'ggr')) return whyDive(metric);
   const days = biDays === 0 ? 1 : biDays;
   const { panel, close } = modal(`<div class="dd"><p class="muted">Loading…</p></div>`, { wide: true });
   panel.classList.add('dd-panel');
@@ -8337,6 +8339,125 @@ async function deepDive(metric: string) {
   lineChart(panel.querySelector<HTMLElement>('[data-ddc]')!, r.series.map((x) => shortDay(x.day)), [{ name: r.label, values: r.series.map((x) => x.value), color: SERIES[0]! }], { fmt: (v) => f(v), height: 200, name: r.label });
   if (r.dist) barChart(panel.querySelector<HTMLElement>('[data-ddd]')!, r.dist.map((x) => ({ label: x.label, value: x.count })), { fmt: (v) => num(v), axisFmt: (v) => (Number.isInteger(v) ? num(v) : ''), name: 'Count', height: 180 });
   panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelectorAll('[data-ddclose]').forEach((a) => a.addEventListener('click', () => close()));
+}
+// ------------------------------------------------------------------ why NGR and GGR moved
+type Why = {
+  days: number; from: number; to: number;
+  cur: WhySide; prev: WhySide;
+  bonusTypes: { type: string; cur: number; prev: number; claims: number; players: number }[];
+  games: { gameId: string; stake: number; ggr: number; expGgr: number; prevStake: number; prevGgr: number; rounds: number; players: number }[];
+  bonusPlayers: { id: string; name: string; bonus: number; ggr: number }[];
+  players: number; top10Share: number | null;
+  daily: { day: string; ggr: number; bonus: number }[];
+};
+type WhySide = { stake: number; win: number; expected: number; ggr: number; expGgr: number; rounds: number; bonus: number; ngr: number };
+/** a healthy bonus bill is under about 30% of GGR; over 35% is too much (the Bonus cost page uses the same line) */
+const BONUS_OK = 0.3, BONUS_HIGH = 0.35;
+const sgn$ = (v: number) => `${v >= 0 ? '+' : '−'}${b$(Math.abs(v))}`;
+const bonusName = (t: string) => (t === 'free-spins' ? 'Free spins' : BONUS_NAMES[t] ?? t.replace(/[-_]/g, ' ').replace(/^./, (x) => x.toUpperCase()));
+/** a walk from last period's number to this one, step by step: each step's bar runs from where the total was to where it went */
+function bridge(steps: { label: string; v: number; kind: 'start' | 'step' | 'end'; note?: string }[]) {
+  let run = 0;
+  const pts = steps.map((x) => {
+    const a = x.kind === 'step' ? run : 0;
+    const b = x.kind === 'step' ? run + x.v : x.v;
+    run = x.kind === 'step' ? b : x.v;
+    return { ...x, a, b };
+  });
+  const lo = Math.min(0, ...pts.flatMap((x) => [x.a, x.b])), hi = Math.max(0, ...pts.flatMap((x) => [x.a, x.b])), span = hi - lo || 1;
+  const X = (v: number) => ((v - lo) / span) * 100;
+  return `<div class="wb">${pts.map((x) => {
+    const l = Math.min(X(x.a), X(x.b)), w = Math.max(0.6, Math.abs(X(x.b) - X(x.a)));
+    const cls = x.kind !== 'step' ? 'tot' : x.v >= 0 ? 'up' : 'down';
+    return `<div class="wb-r ${cls}"><span class="wb-l">${esc(x.label)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span class="wb-t"><i class="wb-0" style="left:${X(0)}%"></i><i class="wb-b" style="left:${l}%;width:${w}%"></i></span><b class="wb-v">${x.kind === 'step' ? sgn$(x.v) : b$(x.v)}</b></div>`;
+  }).join('')}</div>`;
+}
+const finding = (tone: 'bad' | 'warn' | 'good' | 'info', html: string) => `<li class="wf ${tone}"><i aria-hidden="true"></i><span>${html}</span></li>`;
+async function whyDive(metric: 'ngr' | 'ggr') {
+  const days = biDays === 0 ? 1 : biDays;
+  const { panel, close } = modal(`<div class="dd"><p class="muted">Loading…</p></div>`, { wide: true });
+  panel.classList.add('dd-panel');
+  let r: Why;
+  try {
+    r = await call<Why>('revenueWhy', { days });
+  } catch (er) {
+    close();
+    return toast(errMsg(er), 'err');
+  }
+  const c = r.cur, p = r.prev;
+  const span = days === 1 ? 'Today so far, against yesterday' : `Last ${days} days, against the ${days} days before`;
+  const hold = (x: WhySide) => (x.stake ? x.ggr / x.stake : null), expHold = (x: WhySide) => (x.stake ? x.expGgr / x.stake : null);
+  const luck = c.ggr - c.expGgr, luckPrev = p.ggr - p.expGgr;
+  const findings: string[] = [];
+  let body = '';
+  if (metric === 'ngr') {
+    const share = c.ggr > 0 ? c.bonus / c.ggr : null;
+    // what moved NGR, biggest first: GGR, then each bonus type (a cost going up takes NGR down)
+    const moves = [{ label: 'GGR', v: c.ggr - p.ggr }, ...r.bonusTypes.map((t) => ({ label: bonusName(t.type), v: -(t.cur - t.prev) }))].filter((x) => Math.abs(x.v) >= 0.5).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    if (c.ggr <= 0) findings.push(finding('bad', `<b>GGR was ${b$(c.ggr)}</b>: players won more than they bet, so every bonus (${b$(c.bonus)}) pushed NGR further below zero.`));
+    else if (share != null && share > BONUS_HIGH) findings.push(finding('bad', `<b>Bonuses cost ${pct(share)} of GGR.</b> A healthy level is under ${pct(BONUS_OK)}, so bonus cost is the main reason NGR is ${c.ngr < 0 ? 'negative' : 'low'}.`));
+    else if (share != null && share > BONUS_OK) findings.push(finding('warn', `<b>Bonuses cost ${pct(share)} of GGR</b>, a little over the healthy ${pct(BONUS_OK)}. Worth watching.`));
+    else if (share != null) findings.push(finding('good', `<b>Bonuses cost ${pct(share)} of GGR</b>, inside the healthy ${pct(BONUS_OK)}. Bonus cost isn't the problem.`));
+    const top = r.bonusTypes[0];
+    if (top && c.bonus > 0 && top.cur / c.bonus >= 0.4) findings.push(finding(top.cur / c.bonus >= 0.6 ? 'warn' : 'info', `<b>${esc(bonusName(top.type))} is ${pct(top.cur / c.bonus)} of all bonus cost</b> (${b$(top.cur)}${top.players ? ` to ${num(top.players)} player${top.players === 1 ? '' : 's'}` : ''}). Tuning it moves NGR most.`));
+    const up = [...r.bonusTypes].sort((a, b) => b.cur - b.prev - (a.cur - a.prev))[0];
+    if (up && up.cur - up.prev >= Math.max(10, c.bonus * 0.15)) findings.push(finding('warn', `<b>${esc(bonusName(up.type))} cost ${b$(up.cur - up.prev)} more</b> than the period before (${b$(up.prev)} → ${b$(up.cur)}).`));
+    if (Math.abs(c.ggr - p.ggr) >= Math.max(10, Math.abs(c.ngr - p.ngr) * 0.3)) findings.push(finding(c.ggr >= p.ggr ? 'good' : 'warn', `<b>GGR ${c.ggr >= p.ggr ? 'rose' : 'fell'} ${b$(Math.abs(c.ggr - p.ggr))}.</b> ${Math.abs(luck - luckPrev) > Math.abs(c.ggr - p.ggr) * 0.5 ? `Mostly luck: players won ${luck < 0 ? `${b$(-luck)} more` : `${b$(luck)} less`} than the games' maths expects this period. It evens out over time.` : `Mostly turnover: ${b$(c.stake)} bet against ${b$(p.stake)} before.`} See GGR for the detail.`));
+    const hunters = r.bonusPlayers.filter((x) => x.bonus > Math.max(0, x.ggr));
+    if (hunters.length) findings.push(finding(hunters.length >= 3 ? 'bad' : 'warn', `<b>${hunters.length} of the ${r.bonusPlayers.length} biggest bonus receivers got more in bonuses than they lost to the casino</b> (${b$(hunters.reduce((a, x) => a + x.bonus - Math.max(0, x.ggr), 0))} more in all). Check how they use bonuses.`));
+    body = `
+      <div class="card dd-card"><div class="card-h"><h3>From last period's NGR to this one</h3><span class="muted small">What added to NGR and what took from it, biggest first</span></div>
+        ${bridge([{ label: 'NGR before', v: p.ngr, kind: 'start' }, ...moves.map((m) => ({ label: m.label === 'GGR' ? 'GGR change' : m.label, v: m.v, kind: 'step' as const, note: m.label === 'GGR' ? '' : m.v < 0 ? 'cost more' : 'cost less' })), { label: 'NGR now', v: c.ngr, kind: 'end' }])}</div>
+      <div class="card dd-card"><div class="card-h"><h3>Bonus cost by type</h3><span class="muted small">Total ${b$(c.bonus)}${c.ggr > 0 ? ` · ${pct(c.bonus / c.ggr)} of GGR` : ''}</span></div>
+        ${r.bonusTypes.length ? `<table class="tbl"><thead><tr><th>Bonus</th><th class="r">This period</th><th class="r">Before</th><th class="r">Change</th><th class="r">Of GGR</th><th class="r">Players</th><th class="r">Per player</th></tr></thead><tbody>${r.bonusTypes.map((t) => {
+          const d = t.cur - t.prev;
+          return `<tr><td><b>${esc(bonusName(t.type))}</b></td><td class="r num">${b$(t.cur)}</td><td class="r num muted">${b$(t.prev)}</td><td class="r num ${d > 0.5 ? 'neg' : d < -0.5 ? 'pos' : 'muted'}">${Math.abs(d) < 0.5 ? '—' : sgn$(d)}</td><td class="r num ${c.ggr > 0 && t.cur / c.ggr > 0.15 ? 'neg' : ''}">${c.ggr > 0 ? pct(t.cur / c.ggr) : '—'}</td><td class="r num">${num(t.players)}</td><td class="r num">${t.players ? b$(t.cur / t.players) : '—'}</td></tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty small">No bonuses in either period.</div>'}</div>
+      <div class="card dd-card"><div class="card-h"><h3>GGR against bonus cost, day by day</h3></div><div class="chart" data-why-c></div></div>
+      <div class="card dd-card"><div class="card-h"><h3>Who received the most</h3><span class="muted small">Against the GGR they brought in</span></div>
+        ${r.bonusPlayers.length ? `<table class="tbl"><thead><tr><th>Player</th><th class="r">Bonus</th><th class="r">Their GGR</th><th class="r">Net to the casino</th></tr></thead><tbody>${r.bonusPlayers.map((x) => {
+          const net = x.ggr - x.bonus;
+          return `<tr><td><a class="lnk" href="#/players/${encodeURIComponent(x.id)}" data-ddclose>${esc(x.name)}</a>${net < 0 ? ' <span class="pill bad">costs more than they bring</span>' : ''}</td><td class="r num">${b$(x.bonus)}</td><td class="r num">${b$(x.ggr)}</td><td class="r num ${net < 0 ? 'neg' : 'pos'}">${sgn$(net)}</td></tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty small">No bonuses paid in this period.</div>'}</div>`;
+  } else {
+    const dStake = c.stake - p.stake;
+    const turnoverFx = (expHold(p) ?? 0) * dStake;
+    const mathsFx = c.stake * ((expHold(c) ?? 0) - (expHold(p) ?? 0));
+    const luckFx = luck - luckPrev;
+    if (c.expGgr && Math.abs(luck) >= Math.max(10, Math.abs(c.expGgr) * 0.1)) findings.push(finding(luck < 0 ? 'warn' : 'info', luck < 0 ? `<b>Players won ${b$(-luck)} more than the games' maths expects.</b> GGR would have been ${b$(c.expGgr)}. That's luck (variance), not a broken game, and it evens out over time.` : `<b>The casino won ${b$(luck)} more than the maths expects.</b> GGR at the expected rate would be ${b$(c.expGgr)}, so don't plan on this level.`));
+    if (p.stake && Math.abs(dStake / p.stake) >= 0.1) findings.push(finding(dStake > 0 ? 'good' : 'warn', `<b>Turnover ${dStake > 0 ? 'rose' : 'fell'} ${pct(Math.abs(dStake / p.stake))}</b> (${b$(p.stake)} → ${b$(c.stake)}): about ${sgn$(turnoverFx)} of GGR at the expected margin.`));
+    const h = hold(c), eh = expHold(c);
+    if (h != null && eh != null) findings.push(finding(h >= eh ? 'good' : 'info', `<b>Hold was ${pct(h)}</b> of everything bet, against ${pct(eh)} the games' maths expects.`));
+    const losers = r.games.filter((g) => g.ggr < -1).sort((a, b) => a.ggr - b.ggr);
+    if (losers.length) findings.push(finding('warn', `<b>${losers.length === 1 ? `${esc(gameName(losers[0]!.gameId))} paid out more than it took` : `${losers.length} games paid out more than they took`}</b> (${losers.slice(0, 3).map((g) => `${esc(gameName(g.gameId))} ${b$(g.ggr)}`).join(', ')}). ${losers.every((g) => g.expGgr > 0) ? 'Their maths still expects a profit, so it is luck so far.' : ''}`));
+    if (r.top10Share != null && r.top10Share >= 0.5) findings.push(finding('info', `<b>The top 10 players made ${pct(r.top10Share)} of GGR</b> (of ${num(r.players)} who played). A few big players swing it either way.`));
+    const gamesSorted = [...r.games].sort((a, b) => Math.abs(b.ggr - b.prevGgr) - Math.abs(a.ggr - a.prevGgr));
+    body = `
+      <div class="card dd-card"><div class="card-h"><h3>From last period's GGR to this one</h3><span class="muted small">How much came from betting more or less, the games' maths, and luck</span></div>
+        ${bridge([{ label: 'GGR before', v: p.ggr, kind: 'start' }, { label: 'Turnover', v: turnoverFx, kind: 'step', note: `${b$(p.stake)} → ${b$(c.stake)} bet` }, { label: "Games' maths", v: mathsFx, kind: 'step', note: `expected margin ${bPct(expHold(p))} → ${bPct(expHold(c))}` }, { label: 'Luck', v: luckFx, kind: 'step', note: 'wins against what the maths expects' }, { label: 'GGR now', v: c.ggr, kind: 'end' }])}</div>
+      <div class="card dd-card"><div class="card-h"><h3>By game</h3><span class="muted small">Biggest change first</span></div>
+        ${gamesSorted.length ? `<table class="tbl"><thead><tr><th>Game</th><th class="r">Turnover</th><th class="r">GGR</th><th class="r">Expected</th><th class="r">Luck</th><th class="r">Before</th><th class="r">Change</th></tr></thead><tbody>${gamesSorted.slice(0, 30).map((g) => {
+          const lk = g.ggr - g.expGgr, d = g.ggr - g.prevGgr;
+          return `<tr><td><b>${esc(gameName(g.gameId))}</b><div class="muted small">${num(g.players)} players · ${num(g.rounds)} rounds</div></td><td class="r num">${b$(g.stake)}</td><td class="r num ${g.ggr < 0 ? 'neg' : ''}">${b$(g.ggr)}</td><td class="r num muted">${b$(g.expGgr)}</td><td class="r num ${lk < -1 ? 'neg' : lk > 1 ? 'pos' : 'muted'}">${Math.abs(lk) < 1 ? '—' : sgn$(lk)}</td><td class="r num muted">${b$(g.prevGgr)}</td><td class="r num ${d < -1 ? 'neg' : d > 1 ? 'pos' : 'muted'}">${Math.abs(d) < 1 ? '—' : sgn$(d)}</td></tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty small">No real-money play in either period.</div>'}</div>
+      <div class="card dd-card"><div class="card-h"><h3>GGR day by day</h3></div><div class="chart" data-why-c></div></div>`;
+  }
+  const now = metric === 'ngr' ? c.ngr : c.ggr, before = metric === 'ngr' ? p.ngr : p.ggr;
+  panel.querySelector('.dd')!.innerHTML = `
+    <div class="dd-head"><span class="muted small">${span}</span><h2>${metric === 'ngr' ? 'Why NGR moved' : 'What drove GGR'}</h2><b class="dd-big ${now < 0 ? 'neg' : ''}">${b$(now)}</b>${biDelta(now, before)}</div>
+    <div class="card dd-card wf-card"><div class="card-h"><h3>What we found</h3></div>${findings.length ? `<ul class="wfl">${findings.join('')}</ul>` : '<p class="muted small">Nothing stands out: this period looks like the one before.</p>'}</div>
+    ${body}
+    <div class="lo-btns">${metric === 'ngr' ? '<a class="lo-cancel dd-link" href="#/bonuscost" data-ddclose>Open Bonus cost</a>' : '<button class="lo-cancel" data-why-dd>Trend and splits</button>'}<button class="lo-go" data-x>Close</button></div>`;
+  const host = panel.querySelector<HTMLElement>('[data-why-c]');
+  if (host) {
+    const labels = r.daily.map((x) => shortDay(x.day));
+    lineChart(host, labels, metric === 'ngr'
+      ? [{ name: 'GGR', values: r.daily.map((x) => x.ggr), color: SERIES[2]! }, { name: 'Bonus cost', values: r.daily.map((x) => x.bonus), color: SERIES[4]! }, { name: 'NGR', values: r.daily.map((x) => x.ggr - x.bonus), color: SERIES[1]!, dashed: true }]
+      : [{ name: 'GGR', values: r.daily.map((x) => x.ggr), color: SERIES[2]! }], { fmt: (v) => b$(v), height: 200, name: metric === 'ngr' ? 'GGR and bonus' : 'GGR' });
+  }
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector('[data-why-dd]')?.addEventListener('click', () => (close(), void deepDive('ggr', true)));
   panel.querySelectorAll('[data-ddclose]').forEach((a) => a.addEventListener('click', () => close()));
 }
 // any stat card with data-dd opens its deep dive

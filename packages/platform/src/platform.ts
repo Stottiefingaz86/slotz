@@ -8090,6 +8090,68 @@ export class Platform {
    * the period's GGR, so it reads as a share of what the casino won. Paid Booster Pack spins aren't a bonus (the
    * player bought them) and show apart; a tip from another player costs the casino nothing and is left out.
    */
+  /** why NGR and GGR moved between this period and the one before (the Performance page's NGR and GGR deep dives):
+   *  turnover, wins, what the games' maths expected and GGR for each period; bonus cost by type for each; every game
+   *  in both; the players who received the most bonus next to the GGR they brought in; how much of GGR the top ten
+   *  players made; GGR and bonus by day. Same periods and the same bonus rules as the dashboard (biReport) */
+  async revenueWhy(days = 30) {
+    days = [1, 7, 30, 90].includes(days) ? days : 30;
+    const DAYMS = 86_400_000;
+    const now = this.now();
+    const dayStr = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const start = Date.parse(dayStr(now - (days - 1) * DAYMS) + 'T00:00:00Z');
+    const prevStart = start - days * DAYMS;
+    const fx = (await this.settings()).fxToUsd;
+    const u = (m: number, c: string) => (m / MICRO) * (fx[c] ?? 1);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    type Per = { stake: number; win: number; expected: number; rounds: number };
+    const per = () => ({ stake: 0, win: 0, expected: 0, rounds: 0 });
+    const cur: Per = per(), prev: Per = per();
+    const games = new Map<string, { cur: Per; prev: Per; players: Set<string> }>();
+    const stats = (await this.store.list('stats', { from: dayStr(prevStart), to: dayStr(now), desc: false, limit: 500_000 })) as DailyStat[];
+    for (const st of stats) {
+      if (st.operatorId !== 'house') continue;
+      const isCur = Date.parse(st.day + 'T00:00:00Z') >= start;
+      const P = isCur ? cur : prev;
+      const stake = u(st.stake, st.currency), win = u(st.win, st.currency), exp = u(st.expected, st.currency);
+      P.stake += stake;
+      P.win += win;
+      P.expected += exp;
+      P.rounds += st.rounds;
+      const g = games.get(st.gameId) ?? { cur: per(), prev: per(), players: new Set<string>() };
+      const G = isCur ? g.cur : g.prev;
+      G.stake += stake;
+      G.win += win;
+      G.expected += exp;
+      G.rounds += st.rounds;
+      if (isCur) st.players.forEach((x) => g.players.add(x));
+      games.set(st.gameId, g);
+    }
+    const [bc, bp] = await Promise.all([this.bonusReport(start, now), this.bonusReport(prevStart, start - 1)]);
+    // each player's GGR this period, for the top ten's share and to set each big bonus receiver against what they brought in
+    const ggrBy = new Map<string, number>();
+    const rounds = ((await this.store.list('rounds', { from: start, limit: 500_000 })) as Round[]).filter((r) => r.playMode === 'real' && r.status === 'closed' && !r.freeRound);
+    for (const r of rounds) ggrBy.set(r.playerId, (ggrBy.get(r.playerId) ?? 0) + u(r.stake - r.win, r.currency));
+    const ggrSorted = [...ggrBy.values()].sort((a, b) => b - a);
+    const ggrPos = ggrSorted.filter((v) => v > 0).reduce((a, v) => a + v, 0);
+    const top10 = ggrSorted.slice(0, 10).filter((v) => v > 0).reduce((a, v) => a + v, 0);
+    const side = (P: Per, b: { totalUsd: number }) => ({ stake: r2(P.stake), win: r2(P.win), expected: r2(P.expected), ggr: r2(P.stake - P.win), expGgr: r2(P.stake - P.expected), rounds: P.rounds, bonus: r2(b.totalUsd), ngr: r2(P.stake - P.win - b.totalUsd) });
+    // bonus by type, both periods; free spins (at what they paid out) as a type of their own
+    const types = new Map<string, { type: string; cur: number; prev: number; claims: number; players: number }>();
+    const T = (k: string) => types.get(k) ?? (types.set(k, { type: k, cur: 0, prev: 0, claims: 0, players: 0 }), types.get(k)!);
+    for (const x of bc.byType) Object.assign(T(x.type), { cur: x.usd, claims: x.claims, players: x.players });
+    for (const x of bp.byType) T(x.type).prev = x.usd;
+    if (bc.spinsUsd || bp.spinsUsd) Object.assign(T('free-spins'), { cur: bc.spinsUsd, prev: bp.spinsUsd, claims: bc.spins?.played ?? 0, players: (bc.campaigns ?? []).reduce((a: number, c: { players: number }) => a + c.players, 0) });
+    return {
+      days, from: start, to: now, at: now,
+      cur: side(cur, bc), prev: side(prev, bp),
+      bonusTypes: [...types.values()].map((x) => ({ ...x, cur: r2(x.cur), prev: r2(x.prev) })).sort((a, b) => b.cur - a.cur || b.prev - a.prev),
+      games: [...games.entries()].map(([gameId, g]) => ({ gameId, stake: r2(g.cur.stake), ggr: r2(g.cur.stake - g.cur.win), expGgr: r2(g.cur.stake - g.cur.expected), prevStake: r2(g.prev.stake), prevGgr: r2(g.prev.stake - g.prev.win), rounds: g.cur.rounds, players: g.players.size })).filter((g) => g.stake || g.prevStake).sort((a, b) => b.stake - a.stake),
+      bonusPlayers: bc.top.map((x: { id: string; name: string; usd: number }) => ({ id: x.id, name: x.name, bonus: r2(x.usd), ggr: r2(ggrBy.get(x.id) ?? 0) })),
+      players: ggrBy.size, top10Share: ggrPos > 0 ? top10 / ggrPos : null,
+      daily: bc.days.map((d: { day: string; cash: number; spins: number; ggr: number }) => ({ day: d.day, ggr: r2(d.ggr), bonus: r2(d.cash + d.spins) })),
+    };
+  }
   async bonusReport(fromMs: number, toMs: number) {
     const fx = (await this.settings()).fxToUsd;
     const usd = (m: number, cur: string) => (m / MICRO) * (fx[cur] ?? 1);
