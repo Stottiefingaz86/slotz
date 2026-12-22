@@ -2678,10 +2678,12 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-bf.sb-bfe { justify-content: flex-end; }
 
 /* futures cards fold like the event page's market cards: the chevron sits at the end of the title line */
-.sb-ffull[data-fold] > header::after { order: 9; margin-left: auto; align-self: center; }
+.sb-ffull[data-fold] > header { position: relative; padding-right: 48px; }
+.sb-ffull[data-fold] > header::after { position: absolute; top: -4px; right: 0; margin: 0; }
 .sb-ffull[data-fold] > header small { margin-right: 4px; }
 .sb-ffull.shut { gap: 0; }
 .sb-ffull .fold-in { display: flex; flex-direction: column; gap: 14px; }
 /* the Filter button keeps its look inside the tab bar */
-.sb-views .sb-bfb.ico { width: 40px; height: 40px; padding: 0; margin-left: auto; border-radius: 12px; background: #20262c; color: var(--text-2); justify-content: center; }
-.sb-views .sb-bfb.ico:hover { background: #2a3138; color: var(--text); }
+/* (the tab bar strips every button's background with !important, so this one says it back) */
+.sb-views .sb-bfb.ico { flex: none; align-self: center; width: 38px; height: 38px; padding: 0; margin: 0 0 3px auto; border-radius: 12px; background: #20262c !important; color: var(--text-2); justify-content: center; }
+.sb-views .sb-bfb.ico:hover { background: #2a3138 !important; color: var(--text); }
