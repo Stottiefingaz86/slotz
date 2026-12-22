@@ -7010,3 +7010,10 @@ body.page-sports .m-backrow { display: none; }
   radial-gradient(70% 90% at 85% 15%, rgba(160, 120, 255, .3), transparent 60%),
   linear-gradient(90deg, rgba(18, 13, 34, .96) 0%, rgba(22, 15, 42, .78) 40%, rgba(30, 18, 62, .22) 82%); }
 .gbn-bsw .lp-th-wall { opacity: .6; }
+/* Bet Stacks banner, like the Power Monger banner: dark on the left behind the words, the purple light on the right */
+.gbn-bs { background: #0e0b16; }
+.gbn-bsw .lp-th-wall { opacity: .42; }
+.gbn-bsv { background:
+  linear-gradient(90deg, #0e0b16 0%, rgba(14, 11, 22, .94) 30%, rgba(16, 12, 28, .55) 58%, rgba(20, 13, 40, .1) 100%),
+  radial-gradient(60% 100% at 92% 40%, rgba(124, 58, 237, .34), transparent 70%),
+  radial-gradient(40% 60% at 70% 100%, rgba(150, 110, 255, .16), transparent 70%); }

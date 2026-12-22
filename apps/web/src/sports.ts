@@ -2880,13 +2880,19 @@ function swipeCard(w: Swipe, i: number, n: number) {
       <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
     <ul class="wp-legs"><li class="wl">${mark}<div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp>${odds(o.price)}</em></li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
-    <div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small>$10 pays</small><b data-sw-pays>${usd(10 * dec(o.price))}</b></span></div>
+    <div class="wp-sum"><span class="sw-tm" data-sw-tm hidden><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small data-sw-paysl>$${swStake} pays</small><b data-sw-pays>${usd(swStake * dec(o.price))}</b></span></div>
     <i class="sw-bar" data-sw-barw hidden><i data-sw-bar></i></i>
-    <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-yes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Add to slip</button></div>
+    <div class="sw-bet" data-sw-betrow>
+      <div class="sw-stake">${sbSet.quick.map((v) => `<button type="button" class="${v === swStake ? 'on' : ''}" data-sw-st="${v}">$${v}</button>`).join('')}</div>
+      <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-bet>Place $${swStake} bet</button></div>
+    </div>
+    <div class="sw-done" data-sw-done hidden><span class="sw-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="sw-dt"><b>Bet placed</b><small data-sw-donel></small></span><button type="button" class="sw-yes" data-sw-nextpick>Next pick</button></div>
     <div class="wp-id"><span>Swipe to skip</span><span data-sw-cap></span></div>
-    <i class="sw-stamp skip" aria-hidden="true">Skip</i><i class="sw-stamp add" aria-hidden="true">Added</i>
+    <i class="sw-stamp skip" aria-hidden="true">Skip</i><i class="sw-stamp add" aria-hidden="true">Placed</i>
   </article>`;
 }
+/** Bet Stacks' stake: the last one picked (one of the quick stakes), kept on this device */
+let swStake = keep.get<number>('swStake', 10);
 /** a casino card: the same ticket, its header the game's art like a banner; free bets to claim, or just the game */
 function casinoCard(k: StackCasino, i: number, n: number) {
   const art = c.gameArt?.(k.gameId);
@@ -2978,7 +2984,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
-        <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div><div class="wp-id"><span></span><span></span></div></article>
+        <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-mybets>My Bets</button></div><div class="wp-id"><span></span><span></span></div></article>
       <button type="button" class="sw-arr r" data-sw-next aria-label="Next pick">${c.svg('chev', 'ic')}</button></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
   // the ticket pop-up's frame: no panel of its own, just the card
   panel.classList.add('wpm-panel', 'sw-panel');
@@ -3009,7 +3015,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   };
   const count = () => {
     sizeDeck();
-    panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} added to your bet slip` : 'Nothing added this time';
+    panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} ${added === 1 ? 'bet' : 'bets'} placed: they’re in My Bets` : 'No bets placed this time';
     // the next ticket's boost (and its lightning) starts once the last one has landed, not during the throw
     const i = at;
     setTimeout(() => i === at && void offerFor(i), 380);
@@ -3058,7 +3064,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     el.querySelector<HTMLElement>('[data-sw-pct]')!.textContent = `+${Math.round(off.boost * 100)}%`;
     el.querySelector<HTMLElement>('[data-sw-price]')!.innerHTML = `<s>${odds(off.was)}</s><b class="bs-foil">${odds(off.price)}</b>`;
     el.querySelector<HTMLElement>('[data-sw-legp]')!.innerHTML = `<b class="bs-foil">${odds(off.price)}</b>`;
-    el.querySelector<HTMLElement>('[data-sw-pays]')!.textContent = usd(10 * dec(off.price));
+    paintStake(el);
     if (off.maxStake) el.querySelector<HTMLElement>('[data-sw-cap]')!.textContent = `Max stake ${usd(off.maxStake).replace(/\.00$/, '')}`;
     el.classList.add('boosted');
     // the boost banners' storm over the ticket's header
@@ -3099,12 +3105,12 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   };
   // decide the top card: fly it off that way, and add it if it went right
   // yes adds the pick (only the Add button does); dir is the way the ticket flies off (a swipe either way skips)
-  const decide = (yes: boolean, dir = yes ? 1 : -1) => {
+  const decide = (yes: boolean, dir = yes ? 1 : -1, placedIt = false) => {
     const el = top();
     if (!el) return;
     cancelAnimationFrame(raf);
     el.dataset.gone = '1';
-    if (yes) el.style.setProperty('--add', '1');
+    if (yes || placedIt) el.style.setProperty('--add', '1');
     // its lightning stops as it's thrown (a canvas redrawn under a moving card costs every frame)
     el.querySelectorAll('canvas').forEach((cv) => cv.remove());
     const gone = deck[at]?.casino;
@@ -3150,6 +3156,78 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     at++;
     setTimeout(() => el.remove(), 480);
     count();
+  };
+  // the top ticket's price now: its boost while the timer runs, else the board's
+  const priceNow = () => {
+    const w = deck[at];
+    const f = w && (events.get(w.fid)?.fixture ?? fixtureNow(w.fid));
+    const o = f?.markets.find((x) => x.id === w!.mid)?.outcomes.find((x) => x.id === w!.oid);
+    const off = offs.get(at);
+    const boosted = off && off.expiresAt > Date.now() && off.price ? off : null;
+    return { f, m: f?.markets.find((x) => x.id === w!.mid), o, boosted, price: boosted?.price ?? o?.price ?? 0 };
+  };
+  const paintStake = (el: HTMLElement) => {
+    const { price } = priceNow();
+    el.querySelectorAll<HTMLElement>('[data-sw-st]').forEach((b) => b.classList.toggle('on', Number(b.dataset.swSt) === swStake));
+    const pays = el.querySelector<HTMLElement>('[data-sw-pays]'), lbl = el.querySelector<HTMLElement>('[data-sw-paysl]'), btn = el.querySelector<HTMLElement>('[data-sw-bet]');
+    if (pays && price) pays.textContent = usd(swStake * dec(price));
+    if (lbl) lbl.textContent = `$${swStake} pays`;
+    if (btn) btn.textContent = `Place $${swStake} bet`;
+  };
+  const setStake = (v: number) => {
+    if (!(v > 0)) return;
+    swStake = v;
+    keep.set('swStake', v);
+    const el = top();
+    if (el) paintStake(el);
+  };
+  // place the top ticket's pick as a single, right here (no slip): at its boosted price while the timer runs
+  const placeTop = async () => {
+    const el = top();
+    const { f, m, o, boosted, price } = priceNow();
+    if (!el || !f || !m || !o) return;
+    if (m.suspended) return c.toast('That market is paused for a moment. Try again in a few seconds', 'info');
+    const cap = boosted ? boosted.maxStake ?? 50 : Infinity;
+    if (swStake > cap) return c.toast(`The most you can stake on a boosted pick is $${cap}`, 'info');
+    const pick: Pick = { key: pickKey(f.id, o.id), fid: f.id, mid: m.id, side: o.id.split(':')[1]!, line: o.line, price, label: o.label, market: m.name, match: `${f.away.short} @ ${f.home.short}`.replace(/^(.*) @ (.*)$/, f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : '$1 @ $2'), sport: f.sport, start: f.start, ...(boosted ? { boostWas: boosted.was } : {}) };
+    const btn = el.querySelector<HTMLButtonElement>('[data-sw-bet]');
+    if (btn) btn.disabled = true;
+    try {
+      let bet: Bet;
+      if (realMode()) {
+        const why = limitProblem([{ legs: [pick], stake: swStake }]);
+        if (why) return void c.toast(why, 'info');
+        if (boosted && boosted.id !== 'local') await c.call('sportsOfferAccept', { id: boosted.id });
+        const out = await c.call<{ placed: true; bet: Bet } | { placed: false; changed: { price: number }[] }>('sportsPlace', {
+          currency: c.currency?.() ?? 'USDT', stake: swStake, accept: sbSet.odds,
+          legs: [{ fid: pick.fid, mid: pick.mid, side: pick.side, price: pick.price, ...(boosted && boosted.id !== 'local' ? { offer: boosted.id } : {}) }],
+        });
+        if (!out.placed) return void c.toast(`The price moved${out.changed[0] ? ` to ${odds(out.changed[0].price)}` : ''}. Check it and place again`, 'info');
+        bet = out.bet;
+        c.balanceChanged?.();
+      } else {
+        if (swStake > pbal + 1e-9) return void c.toast(`Not enough balance: that's ${usd(swStake)} and you have ${usd(pbal)}`, 'info');
+        bet = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: [{ ...pick }], stake: swStake, dec: dec(price), status: 'open', paid: 0, results: {} };
+        pbal -= swStake;
+      }
+      bets = [bet, ...bets];
+      if (!realMode()) saveWallet();
+      noteLocalBets([bet]);
+      added++;
+      // the ticket says it's placed; Next moves on
+      cancelAnimationFrame(raf);
+      el.classList.add('placed');
+      el.querySelector<HTMLElement>('[data-sw-betrow]')!.hidden = true;
+      el.querySelector<HTMLElement>('[data-sw-barw]')!.hidden = true;
+      el.querySelector<HTMLElement>('[data-sw-tm]')!.hidden = true;
+      el.querySelector<HTMLElement>('[data-sw-donel]')!.textContent = `${usd(bet.stake)} at ${odds(price)} to win ${usd(bet.stake * bet.dec)}`;
+      el.querySelector<HTMLElement>('[data-sw-done]')!.hidden = false;
+      sizeDeck();
+    } catch (e) {
+      c.toast(e instanceof Error ? e.message : 'That bet wasn’t placed', 'info');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   };
   const claim = async () => {
     const el = top();
@@ -3207,6 +3285,14 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     if (t.closest('[data-sw-close]')) return close();
     // a casino card: claim its free bets (the card stays, its button turns to Play); Play opens the game
     if (t.closest('[data-sw-play]')) return close();
+    const st = t.closest<HTMLElement>('[data-sw-st]');
+    if (st) return setStake(Number(st.dataset.swSt));
+    if (t.closest('[data-sw-bet]')) return void placeTop();
+    if (t.closest('[data-sw-nextpick]')) return decide(false, 1, true);
+    if (t.closest('[data-sw-mybets]')) {
+      close();
+      return c.openBets ? c.openBets() : c.go('sports/my-bets');
+    }
     if (t.closest('[data-sw-claim]')) return void claim();
     if (t.closest('[data-sw-next]')) decide(false, -1);
     else if (t.closest('[data-sw-yes]')) decide(true);
