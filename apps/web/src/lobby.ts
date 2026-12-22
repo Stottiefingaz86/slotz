@@ -6804,6 +6804,7 @@ async function boot() {
   // back after a while: the check-in (it waits for anything else on screen)
   checkInOnLoad();
   initSports({
+    storm: (el) => stormOn(el),
     showing: () => isSports(state.view),
     // the casino Home's sports rows fill in once the board arrives
     boardChanged: () => fillHomeSports(),
