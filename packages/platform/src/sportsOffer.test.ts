@@ -15,7 +15,7 @@ async function setup() {
   return { p, ext: r.playerId, clock, f, o, side: o.id.split(':')[1]! };
 }
 describe('More picks boosts', () => {
-  it('a boosted price for 20 seconds, one chance; the bet is placed at it, capped, and the boost is used up', async () => {
+  it('a boosted price for 12 seconds, one chance; the bet is placed at it, capped, and the boost is used up', async () => {
     const { p, ext, clock, f, o, side } = await setup();
     const { offer } = await p.sportsOffer('house', ext, { fid: f.id, mid: 'ml', side });
     expect(offer).toBeTruthy();
@@ -30,10 +30,10 @@ describe('More picks boosts', () => {
     // used up: can't be placed twice
     await expect(p.sportsPlace('house', ext, { currency: 'USDT', stake: 20, legs: [{ fid: f.id, mid: 'ml', side, price: offer!.price, offer: offer!.id }] })).rejects.toThrow(/boost has gone/);
   });
-  it('too late after 20 seconds; someone else’s offer can’t be used', async () => {
+  it('too late after 12 seconds; someone else’s offer can’t be used', async () => {
     const { p, ext, clock, f, side } = await setup();
     const { offer } = await p.sportsOffer('house', ext, { fid: f.id, mid: 'ml', side });
-    clock.now += 22_000;
+    clock.now += 14_000;
     await expect(p.sportsOfferAccept('house', ext, offer!.id)).rejects.toThrow(/Too late/);
     const b = await p.registerPlayer('house', { email: 'b2@raw.test', password: 'Testpass!2345xy', name: 'bee', currency: 'USDT', test: true }, 'o');
     const { offer: o2 } = await p.sportsOffer('house', ext, { fid: f.id, mid: 'ml', side });

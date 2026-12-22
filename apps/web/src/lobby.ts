@@ -93,7 +93,7 @@ const VIEWS = [
   { id: 'bonus-buy', label: 'Bonus Buy', icon: 'buy' },
   { id: 'tourneys', label: 'Tournaments', icon: 'trophy' },
   { id: 'wheel', label: 'Wheel Games', icon: 'wheel' },
-  { id: 'tumble', label: 'Tumbles', icon: 'tumble' },
+  { id: 'theme-table', label: 'Table Games', icon: 'cards' },
 ] as const;
 /** the Casino sub nav: the categories, with the player's Favourites straight after Originals */
 const CASINO_TABS = VIEWS.flatMap((v) => (v.id === 'originals' ? [v, { id: 'favourites', label: 'Favourites', icon: 'heart' }] : [v]));
@@ -796,7 +796,7 @@ window.addEventListener('resize', navFade);
 /** which menu a page belongs to: Casino pages → Casino, promotions → Promotions, anything else → Home */
 function navFor(view: string): 'root' | 'casino' | 'promos' | 'sports' {
   if (isSports(view)) return sbOpen() ? 'sports' : 'root';
-  return view === 'home' || VIEWS.some((v) => v.id === view) ? 'casino' : PROMO_VIEWS.has(view) ? 'promos' : 'root';
+  return view === 'home' || view.startsWith('theme-') || VIEWS.some((v) => v.id === view) ? 'casino' : PROMO_VIEWS.has(view) ? 'promos' : 'root';
 }
 /** the parts of the nav that change without rebuilding the panel: which menu is lit, rail or full, the active row */
 function navChrome() {
@@ -7470,6 +7470,11 @@ async function boot() {
       qi.value = '';
       setSide(false);
       renderContent();
+      // a casino page (a category or a theme, from anywhere): the menu switches to Casino with it
+      if (navFor(state.view) === 'casino' && state.nav !== 'casino') {
+        state.nav = 'casino';
+        renderNav();
+      }
       if (fromTabs) {
         window.scrollTo({ top: was, behavior: 'instant' as ScrollBehavior });
         const glide = () => {

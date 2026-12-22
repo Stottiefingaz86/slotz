@@ -7040,3 +7040,8 @@ body.page-sports .m-backrow { display: none; }
 .lp-th > .gbn-holo:not(.lp-th-wall):not(.lp-th-veil), .lp-th > .gbn-glare:not(.lp-th-wall):not(.lp-th-veil) { position: absolute; inset: 0; }
 .lp-th:hover > .gbn-holo { opacity: .26; }
 .lp-th > .gbn-holo { opacity: .07; }
+/* theme cards: no moving sweep, only the light and foil under the pointer on hover */
+.lp-th > .gbn-glare::after, .lp-th:hover > .gbn-glare::after { content: none; animation: none; }
+.lp-th > .gbn-holo { opacity: 0; }
+.lp-th > .gbn-glare { opacity: 0; }
+.lp-th:hover > .gbn-glare { opacity: 1; }

@@ -2917,7 +2917,7 @@ function swipeCard(w: Swipe, i: number, n: number) {
       </div>
     <ul class="wp-legs"><li class="wl">${mark}<div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp><b class="bs-foil">${odds(bp)}</b></em></li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
-    <div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small data-sw-paysl>$${st0} pays</small><b data-sw-pays>${usd(st0 * dec(bp))}</b></span></div>
+    <div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Boost ends in</small><b data-sw-left>12s</b></span><span class="w"><small data-sw-paysl>$${st0} pays</small><b data-sw-pays>${usd(st0 * dec(bp))}</b></span></div>
     <i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>
     <div class="sw-bet" data-sw-betrow>
       <div class="sw-stake" data-sw-chips>${chipsHtml(BOOST_CAP)}</div>
@@ -2951,7 +2951,7 @@ function casinoCard(k: StackCasino, i: number, n: number) {
     <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && k.got ? `<em>${worth}</em>` : ''}</li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
     ${!offer && art ? `<div class="sw-facts">${art.maxWinX ? `<span><small>Max win</small><b>${shortNum(Math.round(art.maxWinX))}×</b></span>` : ''}${art.playing ? `<span><small>Playing now</small><b>${shortNum(art.playing)}</b></span>` : ''}<span><small>Fair</small><b>Provably</b></span></div>` : ''}
-    ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Offer ends in</small><b data-sw-left>20s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>` : ''}
+    ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Offer ends in</small><b data-sw-left>12s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>` : ''}
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button>${btn}</div>
     <div class="wp-id"><span>Swipe to skip</span><span>${offer ? 'One claim a day' : ''}</span></div>
     <i class="sw-stamp skip" aria-hidden="true">Skip</i>
@@ -3079,7 +3079,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       // a casino offer: the same 20 seconds, one chance; once it's gone it's gone
       const k = w.casino;
       if (!k.id || k.claimed || k.got) return;
-      const off: Off = { id: k.id, price: 0, was: 0, boost: 0, expiresAt: Date.now() + 20_000, secs: 20 };
+      const off: Off = { id: k.id, price: 0, was: 0, boost: 0, expiresAt: Date.now() + 12_000, secs: 12 };
       offs.set(i, off);
       const el = top();
       if (!el) return;
@@ -3094,7 +3094,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     let off: Off | null = null;
     if (local) {
       const d = 1 + (dec(o.price) - 1) * 1.15;
-      off = { id: 'local', price: d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)), was: o.price, boost: 0.15, expiresAt: Date.now() + 20_000, secs: 20, maxStake: 50 };
+      off = { id: 'local', price: d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)), was: o.price, boost: 0.15, expiresAt: Date.now() + 12_000, secs: 12, maxStake: 50 };
     } else {
       try {
         off = (await c.call<{ offer: Off | null }>('sportsOffer', { fid: w.fid, mid: w.mid, side: w.oid.split(':')[1], currency: c.currency?.() ?? 'USDT' })).offer;

@@ -3129,7 +3129,7 @@ export class Platform {
       stakesSet: s.minStakeUsd !== undefined || s.maxStakeUsd !== undefined,
       /** More picks: how much a boost adds to the winnings (0.15 = +15%), how long it's offered, and the most staked on one */
       offerBoost: s.offerBoost ?? 0.15,
-      offerSecs: s.offerSecs ?? 20,
+      offerSecs: s.offerSecs ?? 12,
       offerMaxStakeUsd: s.offerMaxStakeUsd ?? 50,
       casinoMin,
       casinoMax,
