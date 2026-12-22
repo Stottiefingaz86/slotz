@@ -2868,9 +2868,11 @@ const SW_BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 
 const BOOST_CAP = 50;
 /** the stakes a ticket offers: the player's quick stakes up to its cap, else round amounts under the cap */
 const stakeChips = (cap: number) => {
-  const q = sbSet.quick.filter((v) => v <= cap);
-  if (q.length >= 3) return q.slice(-4);
-  return [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].filter((v) => v <= cap).slice(-4);
+  // $5 is always the lowest chip; the other three are the biggest the cap allows (the player's quick stakes first)
+  const ladder = [10, 25, 50, 100, 250, 500, 1000];
+  const q = sbSet.quick.filter((v) => v > 5 && v <= cap);
+  const rest = (q.length >= 3 ? q : ladder.filter((v) => v <= cap)).slice(-3);
+  return cap >= 5 ? [5, ...rest] : [1, 2, 5].filter((v) => v <= cap);
 };
 /** the stake a ticket uses: the player's last one, or the biggest it allows */
 const stakeFor = (cap: number) => {
