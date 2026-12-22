@@ -111,6 +111,48 @@ const openSports = new Set<string>(keep.get<string[]>('open', []));
 /** Live: a dot broadcasting (our own drawing; the play triangle read as a video) */
 const LIVE_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const BACK = () => `<button type="button" class="sb-back" data-sb-back aria-label="Back">${c.svg('chevl')}</button>`;
+/** the breadcrumb's list for one level: every sport, this sport's leagues, or this league's other games (live first) */
+function bcMenu(kind: string, fid: string) {
+  const f = fixtureNow(fid) ?? fixtures().find((x) => x.id === fid);
+  if (!f) return '';
+  const all = fixtures().filter((x) => x.status !== 'final');
+  const item = (view: string, inner: string, on: boolean) => `<button type="button" role="menuitem" class="bc-mi${on ? ' on' : ''}" data-view="${view}">${inner}</button>`;
+  if (kind === 'sport') {
+    const sports = [...new Set(all.map((x) => x.sport))];
+    return sports.map((sp) => item(`sports/${sp}`, `${c.svg(SPORT_ICON[sp] ?? 'sports')}<span>${c.esc(SPORT_NAME[sp] ?? sp)}</span>`, sp === f.sport)).join('');
+  }
+  if (kind === 'league') {
+    const lgs = (board?.leagues ?? []).filter((l) => l.sport === f.sport && all.some((x) => x.league === l.id));
+    return lgs.map((l) => item(`sports/${l.sport}/${l.id}`, `${leagueMark(l)}<span>${c.esc(l.name)}</span><small>${all.filter((x) => x.league === l.id).length}</small>`, l.id === f.league)).join('');
+  }
+  const games = all.filter((x) => x.league === f.league).sort((a, b) => (a.status === 'live' ? 0 : 1) - (b.status === 'live' ? 0 : 1) || a.start - b.start).slice(0, 20);
+  return games.map((x) => item(`sports/event/${x.id}`, `<span>${c.esc(title(x, false))}</span><small>${x.status === 'live' ? `<i class="sb-ldot"></i>${c.esc(x.clock ?? 'Live')}` : c.esc(when(x.start))}</small>`, x.id === f.id)).join('');
+}
+function closeBc() {
+  document.querySelector('[data-bc-menu]')?.remove();
+  document.querySelectorAll('[data-bc-dd][aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+function openBc(btn: HTMLElement) {
+  const was = btn.getAttribute('aria-expanded') === 'true';
+  closeBc();
+  if (was) return;
+  const bar = btn.closest<HTMLElement>('[data-bc-bar]');
+  const html = bar ? bcMenu(btn.dataset.bcDd!, bar.dataset.bcFid!) : '';
+  if (!html) return;
+  const m = document.createElement('div');
+  m.className = 'bc-menu';
+  m.dataset.bcMenu = '';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = html;
+  document.body.appendChild(m);
+  btn.setAttribute('aria-expanded', 'true');
+  // under its chevron, kept on screen
+  const r = btn.closest('.bc-seg')!.getBoundingClientRect();
+  const w = m.offsetWidth;
+  m.style.left = `${Math.max(12, Math.min(innerWidth - w - 12, r.left))}px`;
+  m.style.top = `${r.bottom + 8}px`;
+  m.querySelector<HTMLElement>('.bc-mi.on')?.scrollIntoView({ block: 'nearest' });
+}
 const UPDOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** a bin: clears the slip (asks first) */
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -3181,7 +3223,10 @@ function eventPage(id: string) {
   const stats = d?.stats.length ? `<section class="sb-rc"><h3>Season stats</h3>${d.stats.map((x) => { const tot = x.hv + x.av || 1; const lv = l === f.home ? x.hv : x.av, rv = l === f.home ? x.av : x.hv; return `<div class="sb-st"><div><b>${l === f.home ? c.esc(x.home) : c.esc(x.away)}</b><small>${c.esc(x.label)}</small><b>${l === f.home ? c.esc(x.away) : c.esc(x.home)}</b></div><div class="sb-stb"><i style="width:${(lv / tot) * 100}%;--tc:${c.esc(l.color)}"></i><i style="width:${(rv / tot) * 100}%;--tc:${c.esc(r.color)}"></i></div></div>`; }).join('')}</section>` : '';
   const more = fixtures().filter((x) => x.league === f.league && x.id !== f.id && open(x)).slice(0, 4);
   const moreHtml = more.length ? `<section class="sb-rc"><h3>More ${c.esc(lg?.short ?? '')} games</h3>${more.map((x) => `<button type="button" class="sb-ri" data-view="sports/event/${c.esc(x.id)}"><span class="sb-rb">${badge(x.away, 'sm')}${badge(x.home, 'sm')}</span><span class="sb-rt"><b>${c.esc(title(x, false))}</b><small>${c.esc(x.status === 'live' ? (x.clock ?? 'Live') : when(x.start))}</small></span></button>`).join('')}</section>` : '';
-  return `<nav class="sb-crumbs" aria-label="Breadcrumb"><button type="button" data-view="sports">Sports</button>${c.svg('chev', 'ic')}<button type="button" data-view="sports/${f.sport}">${c.esc(SPORT_NAME[f.sport] ?? f.sport)}</button>${c.svg('chev', 'ic')}${lg ? `<button type="button" data-view="sports/${f.sport}/${lg.id}">${c.esc(lg.name)}</button>` : ''}</nav>
+  // the breadcrumb: Sport › League › this game, one bar; each part's chevron lists where else you could go at that level
+  const seg = (label: string, view: string, dd: string, ddLabel: string, on = false) => `<span class="bc-seg${on ? ' on' : ''}">${on ? `<span class="bc-l">${c.esc(label)}</span>` : `<button type="button" class="bc-l" data-view="${view}">${c.esc(label)}</button>`}<button type="button" class="bc-dd" data-bc-dd="${dd}" aria-haspopup="menu" aria-expanded="false" aria-label="${c.esc(ddLabel)}">${c.svg('down', 'ic')}</button></span>`;
+  const [ta, tb] = f.sport === 'soccer' || f.sport === 'mma' || f.sport === 'esports' ? [f.home, f.away] : [f.away, f.home];
+  return `<nav class="sb-crumbs" aria-label="Breadcrumb"><div class="bc-bar" data-bc-bar data-bc-fid="${c.esc(f.id)}">${seg(SPORT_NAME[f.sport] ?? f.sport, `sports/${f.sport}`, 'sport', 'Other sports')}<i class="bc-sep" aria-hidden="true"></i>${lg ? `${seg(lg.name, `sports/${f.sport}/${lg.id}`, 'league', `Other ${SPORT_NAME[f.sport] ?? ''} leagues`)}<i class="bc-sep" aria-hidden="true"></i>` : ''}${seg(`${ta.abbr} - ${tb.abbr}`, '', 'game', `Other ${lg?.short ?? ''} games`, true)}</div></nav>
     <div class="sb-ev">
       <div class="sb-evm">
         ${scoreboard(f)}
@@ -3322,6 +3367,10 @@ function paint(refresh: boolean) {
   if (!refresh) {
     root.innerHTML = pageHtml(view);
     if (mkQ) filterMarkets(root);
+    closeBc();
+    // a long breadcrumb (phones) starts scrolled to its end, so the game itself is in view
+    const bcb = root.querySelector<HTMLElement>('[data-bc-bar]');
+    if (bcb && bcb.scrollWidth > bcb.clientWidth) bcb.scrollLeft = bcb.scrollWidth;
     requestAnimationFrame(() => (railEnds(), railStuck()));
     requestAnimationFrame(wireTabs);
     requestAnimationFrame(markMoves);
@@ -3858,6 +3907,12 @@ export function initSports(ctx: SportsCtx) {
       requestAnimationFrame(() => document.querySelector('.sb-btab')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
       return;
     }
+    const bcd = t.closest<HTMLElement>('[data-bc-dd]');
+    if (bcd) {
+      e.preventDefault();
+      return openBc(bcd);
+    }
+    if (!t.closest('[data-bc-menu]') || t.closest('.bc-mi')) closeBc();
     const pfp = t.closest<HTMLElement>('[data-sb-pfpop]');
     if (pfp) return openParFilter(pfp.dataset.sbPfpop ?? '|');
     const pfd = t.closest<HTMLElement>('[data-sb-pfd]');
@@ -4039,7 +4094,7 @@ export function initSports(ctx: SportsCtx) {
   document.addEventListener('keydown', (e) => {
     const pop = document.querySelector<HTMLElement>('[data-sb-lpop]');
     if (e.key === 'Escape' && pop && !pop.hidden) pop.hidden = true;
-    if (e.key === 'Escape') closeAlt();
+    if (e.key === 'Escape') (closeAlt(), closeBc());
   });
   document.addEventListener('change', (e) => {
     const t = e.target as HTMLSelectElement;
