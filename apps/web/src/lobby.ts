@@ -2971,7 +2971,7 @@ function renderRewards() {
   const tabs = `<div class="rw-tabs" role="tablist">
       <button role="tab" data-rw-tab="rewards" aria-selected="${rwTab === 'rewards'}">Rewards${ready ? `<small>${ready}</small>` : ''}</button>
       <button role="tab" data-rw-tab="prizes" aria-selected="${rwTab === 'prizes'}" ${nPrizes ? '' : 'disabled'}>Your prizes${nPrizes ? `<small>${nPrizes}</small>` : ''}</button>
-      <button class="rw-promo" data-rw-promos>Promotions</button>
+      <button class="rw-promo" data-rw-promos><span>Promotions</span>${svg('ext')}</button>
     </div>`;
   const rate = (rewardsCache.find((r) => r.id === 'rakeback') as Reward & { rate?: number })?.rate ?? 0.005;
   // free spins waiting to be played: one tap launches the game and they're used automatically

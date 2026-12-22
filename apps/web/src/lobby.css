@@ -6909,3 +6909,6 @@ body.page-sports .m-backrow { display: none; }
 .ci-tabs { background: var(--s2); }
 .ci-tabs button:hover { background: rgba(255, 255, 255, 0.05); }
 .ci-tabs button.on { background: var(--s3); }
+/* Rewards drawer: Promotions takes you to another page, so it carries the "goes elsewhere" arrow */
+.rw-tabs .rw-promo { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.rw-tabs .rw-promo .ic { width: 14px; height: 14px; opacity: .8; }
