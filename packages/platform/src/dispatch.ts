@@ -131,7 +131,7 @@ const lobby: Record<string, Handler> = {
   // sports bets on the real wallet: sports test accounts only (the PIN-gated demo), signed in
   sportsAccess: (p, a) => (a.playerId ? p.sportsAccess(HOUSE, String(a.playerId)) : Promise.resolve({ real: false })),
   sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number; offer?: string }[]) : [] }),
-  betStack: (p, a) => p.betStack(HOUSE, String(a.playerId)),
+  betStack: (p, a) => p.betStack(HOUSE, String(a.playerId), { stars: Array.isArray(a.stars) ? (a.stars as string[]) : [], seen: Array.isArray(a.seen) ? (a.seen as string[]) : [] }),
   betStackPass: (p, a) => p.betStackPass(HOUSE, String(a.playerId), String(a.id ?? '')),
   betStackClaim: (p, a) => p.betStackClaim(HOUSE, String(a.playerId), String(a.id ?? '')),
   sportsOffer: (p, a) => p.sportsOffer(HOUSE, String(a.playerId), { fid: String(a.fid ?? ''), mid: String(a.mid ?? ''), side: String(a.side ?? ''), currency: a.currency ? String(a.currency) : undefined }),

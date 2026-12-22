@@ -95,3 +95,19 @@ describe('new feature announcements', () => {
     expect(v.find((f) => f.id === 'bet-stacks')?.toldAt).toBeTruthy();
   });
 });
+
+describe('Bet Stacks for someone new', () => {
+  it('leads with games they opened, then their country, and never more than three from one league', async () => {
+    const { p, ext } = await setup();
+    const fx = (await p.sportsBoard()).fixtures.filter((f) => f.status !== 'final' && f.markets.some((m) => m.id === 'ml' || m.id === '1x2'));
+    const opened = fx[fx.length - 1]!;
+    const s = await p.betStack(HOUSE, ext, { seen: [opened.id] });
+    expect(s.picks[0]!.fid).toBe(opened.id);
+    expect(s.picks[0]!.why).toBe('You looked at this');
+    const per = new Map<string, number>();
+    const byId = new Map(fx.map((f) => [f.id, f]));
+    for (const k of s.picks) per.set(byId.get(k.fid)!.league, (per.get(byId.get(k.fid)!.league) ?? 0) + 1);
+    expect(Math.max(...per.values())).toBeLessThanOrEqual(3);
+    expect(s.picks.length).toBeGreaterThan(3);
+  });
+});

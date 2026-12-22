@@ -2473,35 +2473,38 @@ function settleBets() {
   }
 }
 /** the receipt: a tick, what was placed, each bet as a ticket, then Share, My Bets, Bet Stacks, Reuse */
+/** the receipt's pieces, shared by the slip's receipt and Bet Stacks */
+const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+const teamOf = (l: Pick) => {
+  const f = fixtures().find((x) => x.id === l.fid) ?? events.get(l.fid)?.fixture;
+  if (!f) return null;
+  if (l.side === 'h' || l.side === 'home' || l.side === '1') return f.home;
+  if (l.side === 'a' || l.side === 'away' || l.side === '2') return f.away;
+  return null;
+};
+const bars = (id: string) => Array.from({ length: 34 }, (_, i) => { const w = (hashStr(`${id}${i}`) % 3) + 1; return `<i style="width:${w}px"></i>`; }).join('');
+/** a placed bet as the slip receipt shows it (also used by Bet Stacks) */
+export const receiptTicket = (b: Bet) => {
+  const single = b.legs.length === 1 ? b.legs[0]! : null;
+  const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
+  const leg = (l: Pick) => {
+    const t = teamOf(l);
+    return `<li>${t ? badge(t, 'sm') : `<i class="tk4-ic">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</i>`}<div><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div><em>${odds(l.price)}</em></li>`;
+  };
+  const win = b.stake * b.dec - b.stake;
+  return `<div class="tk4"><div class="tk4-stub"><i class="tk4-sh" aria-hidden="true"></i><span><small>${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</small><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<em>${pkSvg()}Boost ×${b.boost.toFixed(2)}</em>` : ''}</div>
+    <div class="tk4-body"><ol class="tk4-legs">${b.legs.map(leg).join('')}</ol>
+      <div class="tk4-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w"><small>To win</small><b>${usd(win)}</b></span></div>
+      <div class="tk4-meta"><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}</span></div></div></div>`;
+};
+
 function paintReceipt(head: HTMLElement, body: HTMLElement) {
   const r = receipt!;
   const stake = r.bets.reduce((a, b) => a + b.stake, 0), win = r.bets.reduce((a, b) => a + b.stake * b.dec - b.stake, 0);
   head.innerHTML = `<span class="bs-ok">${c.svg('check')}</span><span class="bs-okt"><b>${r.bets.length === 1 ? 'Bet placed' : 'Bets placed'}</b><small>${r.bets.length} bet${r.bets.length === 1 ? '' : 's'} · ${usd(stake)} to win ${usd(win)}</small></span>`;
   bs!.querySelector<HTMLElement>('[data-bs-clear]')!.hidden = true;
-  const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-  const teamOf = (l: Pick) => {
-    const f = fixtures().find((x) => x.id === l.fid) ?? events.get(l.fid)?.fixture;
-    if (!f) return null;
-    if (l.side === 'h' || l.side === 'home' || l.side === '1') return f.home;
-    if (l.side === 'a' || l.side === 'away' || l.side === '2') return f.away;
-    return null;
-  };
-  const bars = (id: string) => Array.from({ length: 34 }, (_, i) => { const w = (hashStr(`${id}${i}`) % 3) + 1; return `<i style="width:${w}px"></i>`; }).join('');
-  const ticket = (b: Bet) => {
-    const single = b.legs.length === 1 ? b.legs[0]! : null;
-    const ln = (l: Pick) => (l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`);
-    const leg = (l: Pick) => {
-      const t = teamOf(l);
-      return `<li>${t ? badge(t, 'sm') : `<i class="tk4-ic">${c.svg(SPORT_ICON[l.sport] ?? 'sports')}</i>`}<div><b>${c.esc(l.label + ln(l))}</b><small>${c.esc(l.market)} · ${c.esc(l.match)}</small></div><em>${odds(l.price)}</em></li>`;
-    };
-    const win = b.stake * b.dec - b.stake;
-    return `<div class="tk4"><div class="tk4-stub"><i class="tk4-sh" aria-hidden="true"></i><span><small>${single ? 'Single' : groupsOf(b.legs).length === 1 ? 'Same game parlay' : `${b.legs.length}-leg parlay`}</small><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<em>${pkSvg()}Boost ×${b.boost.toFixed(2)}</em>` : ''}</div>
-      <div class="tk4-body"><ol class="tk4-legs">${b.legs.map(leg).join('')}</ol>
-        <div class="tk4-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w"><small>To win</small><b>${usd(win)}</b></span></div>
-        <div class="tk4-meta"><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}</span></div></div></div>`;
-  };
   const act = (k: string, label: string, ic: string) => `<button type="button" data-bs-ra="${k}"><span>${ic}</span>${label}</button>`;
-  body.innerHTML = `<div class="bs-scroll"><div class="tk4s">${r.bets.map(ticket).join('')}</div></div>
+  body.innerHTML = `<div class="bs-scroll"><div class="tk4s">${r.bets.map(receiptTicket).join('')}</div></div>
     <div class="bs-racts">${act('share', 'Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}${act('bets', 'My Bets', c.svg('bets'))}${act('more', 'Bet Stacks', betStacksIcon('ic', true))}${act('reuse', 'Reuse', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')}</div>`;
 }
 /** Settings: odds format, price changes, quick stakes */
@@ -2886,7 +2889,7 @@ function swipeCard(w: Swipe, i: number, n: number) {
       <div class="sw-stake">${sbSet.quick.map((v) => `<button type="button" class="${v === swStake ? 'on' : ''}" data-sw-st="${v}">$${v}</button>`).join('')}</div>
       <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button><button type="button" class="sw-yes" data-sw-bet>Place $${swStake} bet</button></div>
     </div>
-    <div class="sw-done" data-sw-done hidden><span class="sw-tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="sw-dt"><b>Bet placed</b><small data-sw-donel></small></span><button type="button" class="sw-yes" data-sw-nextpick>Next pick</button></div>
+    <div class="sw-done" data-sw-done hidden><div class="sw-rh"><span class="bs-ok">${c.svg('check')}</span><span class="bs-okt"><b>Bet placed</b><small data-sw-donel></small></span></div><div class="tk4s" data-sw-rtk></div><button type="button" class="sw-yes" data-sw-nextpick>Next pick</button></div>
     <div class="wp-id"><span>Swipe to skip</span><span data-sw-cap></span></div>
     <i class="sw-stamp skip" aria-hidden="true">Skip</i><i class="sw-stamp add" aria-hidden="true">Placed</i>
   </article>`;
@@ -2923,11 +2926,13 @@ function casinoCard(k: StackCasino, i: number, n: number) {
 export async function openBetStack() {
   let picks: Swipe[] = [];
   let casino: StackCasino[] = [];
+  let casinoFirst = false;
   if (realMode()) {
     try {
-      const r = await c.call<{ picks: Swipe[]; casino: StackCasino[] }>('betStack', {});
+      const r = await c.call<{ picks: Swipe[]; casino: StackCasino[]; casinoFirst?: boolean }>('betStack', { stars: [...starred], seen: seenEv });
       picks = r.picks;
       casino = r.casino;
+      casinoFirst = !!r.casinoFirst;
     } catch (e) {
       return c.toast(e instanceof Error ? e.message : 'Bet Stacks didn’t load. Try again', 'warn');
     }
@@ -2939,7 +2944,8 @@ export async function openBetStack() {
   }
   const deck: Swipe[] = picks.slice(0, 10).map((p) => ({ ...p }));
   // casino cards: third and seventh (or last when the stack is short)
-  casino.forEach((k, j) => deck.splice(Math.min(deck.length, j ? 6 : 2), 0, { fid: '', mid: '', oid: '', why: 'Casino', casino: k }));
+  // casino cards third and seventh; first for someone who mostly plays the casino
+  casino.forEach((k, j) => deck.splice(Math.min(deck.length, j ? 6 : casinoFirst ? 0 : 2), 0, { fid: '', mid: '', oid: '', why: 'Casino', casino: k }));
   if (!deck.length) return c.toast('Nothing in your stack right now. Try again when more games are on', 'info');
   openSwipe([], deck);
 }
@@ -2956,12 +2962,19 @@ function localStack(): Swipe[] {
   const taken = new Set(slip.map((p) => p.key));
   const out: Swipe[] = [];
   const all = fixtures().filter((f) => f.status !== 'final' && f.markets.some((m) => (m.id === 'ml' || m.id === '1x2') && !m.suspended));
+  const BIG = new Set(['nfl', 'nba', 'epl', 'laliga', 'seriea', 'bundesliga', 'ucl', 'nhl', 'mlb', 'ligue1', 'euroleague']);
   const scored = all.map((f) => {
     const t = Math.max(team.get(f.home.name) ?? 0, team.get(f.away.name) ?? 0);
-    return { f, t, s: t * 6 + (league.get(f.league) ?? 0) * 2 + (sport.get(f.sport) ?? 0) + (f.status === 'live' ? 1.5 : 0) + f.markets.length / 10 };
+    const opened = seenEv.indexOf(f.id);
+    const star = starred.has(`ev:${f.id}`) ? 4 : starred.has(f.league) ? 2.5 : starred.has(`sp:${f.sport}`) ? 1.2 : 0;
+    return { f, t, s: (opened >= 0 ? 9 - Math.min(6, opened) * .8 : 0) + t * 6 + star * 3 + (league.get(f.league) ?? 0) * 2 + (sport.get(f.sport) ?? 0) + (f.status === 'live' ? 1.5 : 0) + (BIG.has(f.league) ? 1 : 0) + f.markets.length / 20 };
   }).sort((a, b) => b.s - a.s || a.f.start - b.f.start);
+  const perLeague = new Map<string, number>(), perSport = new Map<string, number>();
   for (const { f, t } of scored) {
     if (out.length >= 10) break;
+    if ((perLeague.get(f.league) ?? 0) >= 3 || (perSport.get(f.sport) ?? 0) >= 6) continue;
+    perLeague.set(f.league, (perLeague.get(f.league) ?? 0) + 1);
+    perSport.set(f.sport, (perSport.get(f.sport) ?? 0) + 1);
     const m = f.markets.find((x) => (x.id === 'ml' || x.id === '1x2') && !x.suspended)!;
     const backed = t ? ((team.get(f.home.name) ?? 0) >= (team.get(f.away.name) ?? 0) ? 'h' : 'a') : '';
     const o = (backed && m.outcomes.find((x) => x.id.endsWith(':' + backed))) || [...m.outcomes].sort((a, b) => dec(a.price) - dec(b.price))[0]!;
@@ -3220,7 +3233,9 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       el.querySelector<HTMLElement>('[data-sw-betrow]')!.hidden = true;
       el.querySelector<HTMLElement>('[data-sw-barw]')!.hidden = true;
       el.querySelector<HTMLElement>('[data-sw-tm]')!.hidden = true;
-      el.querySelector<HTMLElement>('[data-sw-donel]')!.textContent = `${usd(bet.stake)} at ${odds(price)} to win ${usd(bet.stake * bet.dec)}`;
+      // the slip's own receipt: the tick, what was placed, the bet as its ticket
+      el.querySelector<HTMLElement>('[data-sw-donel]')!.textContent = `1 bet · ${usd(bet.stake)} to win ${usd(bet.stake * bet.dec - bet.stake)}`;
+      el.querySelector<HTMLElement>('[data-sw-rtk]')!.innerHTML = receiptTicket(bet);
       el.querySelector<HTMLElement>('[data-sw-done]')!.hidden = false;
       sizeDeck();
     } catch (e) {
@@ -3772,7 +3787,15 @@ const sk = (cls: string, n = 1) => Array.from({ length: n }, () => `<div class="
 const marketsSkel = (n = 3) => Array.from({ length: n }, () => `<section class="mk sk-mk"><header>${sk('sk-t')}</header>${sk('sk-row', 2)}</section>`).join('');
 const eventSkel = () => `<div class="sk-ev"><div class="sk-crumb">${sk('sk-t')}</div><div class="sb-ev"><div class="sb-evm">${sk('sk-sbd')}${sk('sk-chart')}<div class="sk-tabs">${sk('sk-tab', 5)}</div>${marketsSkel(3)}</div><aside class="sb-rail">${sk('sk-side', 2)}</aside></div></div>`;
 const boardSkel = () => `<div class="sk-board"><div class="sk-rail">${sk('sk-chip', 7)}</div><div class="sk-cards">${sk('sk-card', 3)}</div>${sk('sk-h')}<div class="sk-list">${sk('sk-game', 3)}</div></div>`;
+/** games this player opened, newest first (Bet Stacks starts with them) */
+let seenEv = keep.get<string[]>('seenEv', []);
+function noteSeen(id: string) {
+  if (seenEv[0] === id) return;
+  seenEv = [id, ...seenEv.filter((x) => x !== id)].slice(0, 30);
+  keep.set('seenEv', seenEv);
+}
 function eventPage(id: string) {
+  noteSeen(id);
   const ev = events.get(id);
   const base = ev?.fixture ?? fixtures().find((f) => f.id === id);
   if (!ev && !missing.has(id)) void loadEvent(id);

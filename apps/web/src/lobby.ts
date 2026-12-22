@@ -1878,6 +1878,7 @@ const PROMOS: Promo[] = [
     ends: 'week',
     get go() { return `data-play="${gotwId()}"`; },
   },
+  { id: 'betstacks', title: 'Bet Stacks', sub: 'Picks made for you, boosted for 20 seconds, with free bets on our games', art: 'art/banners/bet-stacks-news.jpg', pos: '50% 50%', ends: 'always', go: 'data-sb-stack' },
   { id: 'missions', title: 'Daily Missions', sub: 'A new mission every day and a chest on Sunday', art: 'art/banners/missions.jpg?v=2', ends: 'week', go: 'data-missions' },
   { id: 'vip', title: 'VIP Club', sub: 'Rakeback, level-up cash and a personal host', art: 'art/banners/vip-match.jpg?v=2', ends: 'always', go: 'data-view="vip"' },
   { id: 'packs', title: 'Booster Packs', sub: 'Open a pack for bonus rounds on our slots', art: 'art/banners/packs.jpg', ends: 'always', go: 'data-view="packs"' },
@@ -1904,7 +1905,7 @@ function promoArt(p: Promo, card = false) {
   }
   const src = p.art.includes('/') ? p.art : (byId(p.art)?.promo ?? '');
   // banner art leaves its left side empty for copy: on a card, zoom in on the artwork so it fills the frame
-  const zoom = card && /^art\/(banners|refer)\//.test(src) ? ';transform:scale(1.35);transform-origin:86% 50%' : '';
+ const zoom = card && p.id !== 'betstacks' && /^art\/(banners|refer)\//.test(src) ? ';transform:scale(1.35);transform-origin:86% 50%' : '';
   return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="object-position:${p.pos ?? '100% 50%'}${zoom}">` : '';
 }
 /** a glyph stamped in holographic foil, for the brand's purple foil plates */
@@ -1914,6 +1915,7 @@ const holo = (k: string) => {
 };
 const PROMO_META: Record<string, { ic: string; kick: string; cta: string }> = {
   gotw: { ic: 'spark', kick: 'Game of the week', cta: 'Play now' },
+  betstacks: { ic: 'betstacks', kick: 'New', cta: 'Open Bet Stacks' },
   missions: { ic: 'calendar', kick: 'Every day', cta: 'See missions' },
   vip: { ic: 'gem', kick: 'Loyalty', cta: 'View VIP Club' },
   packs: { ic: 'gift', kick: 'Bonus rounds', cta: 'Open a pack' },

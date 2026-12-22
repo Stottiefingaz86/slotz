@@ -458,6 +458,12 @@ export function boostRuns(b: { from: number; to: number; repeat?: 'none' | 'dail
 const CHAT_ROOMS: Record<string, number> = { en: 0, es: 0, vip: 3, hr: 4 };
 /** player events that send an email as they happen */
 const MAIL_EVENTS = new Set<string>(['account.verified', 'account.newDevice', 'account.security', 'account.kyc', 'withdraw.requested', 'withdraw.sent', 'withdraw.rejected', 'vip.levelup', 'freespins.granted', 'referral.joined']);
+/** Bet Stacks: the leagues people in a country follow most (ISO country → our league ids) */
+const HOME_LEAGUES: Record<string, string[]> = {
+  GB: ['epl', 'efl', 'ucl'], IE: ['epl', 'ucl'], ES: ['laliga', 'ucl', 'euroleague'], IT: ['seriea', 'ucl', 'euroleague'], DE: ['bundesliga', 'ucl'], FR: ['ligue1', 'ucl'],
+  PT: ['primeira', 'ucl'], NL: ['eredivisie', 'ucl'], US: ['nfl', 'nba', 'nhl', 'mlb', 'ncaaf', 'ncaab'], CA: ['nhl', 'nba', 'nfl'], MX: ['lmp', 'ligamx', 'nfl'],
+  BR: ['ucl', 'nba'], AR: ['ucl'], AU: ['nba', 'epl'], TR: ['euroleague', 'ucl'], GR: ['euroleague', 'ucl'],
+};
 /** a security change, as the email's heading (changes not listed don't send one) */
 const SECURITY_WORDS: Record<string, string> = {
   password: 'Your password was changed',
@@ -3187,9 +3193,10 @@ export class Platform {
    * the casino. A casino card is offered here and claimed once; a player can claim one a day.
    */
   private stackCards = new Map<string, { id: string; pid: string; gameId: string; count: number; bet: Micros; currency: string; until: number }>();
-  async betStack(operatorId: string, externalId: string) {
+  async betStack(operatorId: string, externalId: string, o: { stars?: string[]; seen?: string[] } = {}) {
     const pid = `${operatorId}:${externalId}`;
     const p = await this.player(pid).catch(() => undefined);
+    const stars = new Set((o.stars ?? []).slice(0, 100).map(String)), seen = (o.seen ?? []).slice(0, 30).map(String);
     const fixtures = (await this.sportsBoard()).fixtures.filter((f) => f.status !== 'final' && f.markets.some((m) => (m.id === 'ml' || m.id === '1x2') && !m.suspended));
     // what they bet on: teams (from each leg's game), leagues and sports, the recent ones weighing more
     const team = new Map<string, number>(), league = new Map<string, number>(), sport = new Map<string, number>();
@@ -3206,18 +3213,43 @@ export class Platform {
         for (const n of names) team.set(n, (team.get(n) ?? 0) + w);
       }
     });
+    // a new player has none of that, so every stack also leans on: games they opened, what they starred, their
+    // country's leagues, and what everyone's betting on now (the last day's stakes on each game)
+    const home = HOME_LEAGUES[String(p?.country ?? '').toUpperCase()] ?? [];
+    const crowd = await this.shared('stack:crowd', 60_000, async () => {
+      const m = new Map<string, number>();
+      for (const b of (await this.store.list('sportsBets', { from: this.now() - DAY, limit: 5000 })) as SportsBet[]) for (const l of b.legs) m.set(l.fid, (m.get(l.fid) ?? 0) + 1);
+      return m;
+    });
+    const top = Math.max(1, ...crowd.values());
+    const BIG = new Set(['nfl', 'nba', 'epl', 'laliga', 'seriea', 'bundesliga', 'ucl', 'nhl', 'mlb', 'ligue1', 'euroleague']);
     const picks: { fid: string; mid: string; oid: string; why: string }[] = [];
     const scored = fixtures.map((f) => {
       const t = Math.max(team.get(f.home.name) ?? 0, team.get(f.away.name) ?? 0);
-      return { f, t, score: t * 6 + (league.get(f.league) ?? 0) * 2 + (sport.get(f.sport) ?? 0) + (f.status === 'live' ? 1.5 : 0) + (mine.length ? 0 : f.markets.length / 10) };
+      const opened = seen.indexOf(f.id);
+      const star = stars.has(`ev:${f.id}`) ? 4 : stars.has(f.league) ? 2.5 : stars.has(`sp:${f.sport}`) ? 1.2 : 0;
+      const parts = {
+        opened: opened >= 0 ? 9 - Math.min(6, opened) * .8 : 0,
+        team: t * 6, league: (league.get(f.league) ?? 0) * 2, sport: sport.get(f.sport) ?? 0, star: star * 3,
+        home: home.includes(f.league) ? 3 : 0, crowd: ((crowd.get(f.id) ?? 0) / top) * 3,
+        // the fill: in play now, the big leagues, starting soon
+        fill: (f.status === 'live' ? 1.5 : 0) + (BIG.has(f.league) ? 1 : 0) + (f.start - this.now() < 6 * 3_600_000 ? .5 : 0),
+      };
+      const why = parts.opened ? 'You looked at this' : parts.team ? 'Your team' : parts.star ? 'In My Sports' : parts.league ? 'Your league' : parts.home ? 'Near you' : parts.crowd > 1 ? 'Popular now' : parts.sport ? 'Your sport' : f.status === 'live' ? 'Live now' : 'Popular';
+      return { f, t, why, score: Object.values(parts).reduce((a, b) => a + b, 0) };
     }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.f.start - b.f.start);
-    for (const { f, t } of scored) {
+    // a mix: no more than three from one league or six from one sport
+    const perLeague = new Map<string, number>(), perSport = new Map<string, number>();
+    for (const { f, t, why } of scored) {
       if (picks.length >= 10) break;
+      if ((perLeague.get(f.league) ?? 0) >= 3 || (perSport.get(f.sport) ?? 0) >= 6) continue;
+      perLeague.set(f.league, (perLeague.get(f.league) ?? 0) + 1);
+      perSport.set(f.sport, (perSport.get(f.sport) ?? 0) + 1);
       const m = f.markets.find((x) => (x.id === 'ml' || x.id === '1x2') && !x.suspended)!;
       // their team when they back one in this game, else the favourite
       const backed = t ? ((team.get(f.home.name) ?? 0) >= (team.get(f.away.name) ?? 0) ? 'h' : 'a') : '';
       const o = (backed && m.outcomes.find((x) => x.id.endsWith(':' + backed))) || [...m.outcomes].sort((a, b) => decOf(a.price) - decOf(b.price))[0]!;
-      picks.push({ fid: f.id, mid: m.id, oid: o.id, why: t ? 'Your team' : league.has(f.league) ? 'Your league' : sport.has(f.sport) ? 'Your sport' : 'Popular' });
+      picks.push({ fid: f.id, mid: m.id, oid: o.id, why });
     }
     // casino cards: free bets on an original, for signed-in players who haven't had today's
     // a game they've had Bet Stacks free bets on comes back as just the game (Play), with no offer
@@ -3247,7 +3279,9 @@ export class Platform {
         casino.push({ id, gameId: g.id, name: g.name, count, bet, currency: p.currency, ...(today >= (cfg.perDay ?? 1) ? { claimed: true } : {}) });
       }
     }
-    return { picks, casino };
+    // someone who mostly plays the casino gets a casino card first
+    const casinoFirst = !!p && mine.length < 3 && ((await this.store.list('rounds', { where: { playerId: pid } as Partial<Round>, desc: true, limit: 30 })) as Round[]).length >= 10;
+    return { picks, casino, casinoFirst };
   }
   private async stackClaimsToday(pid: string) {
     const since = this.now() - DAY;

@@ -7017,3 +7017,6 @@ body.page-sports .m-backrow { display: none; }
   linear-gradient(90deg, #0e0b16 0%, rgba(14, 11, 22, .94) 30%, rgba(16, 12, 28, .55) 58%, rgba(20, 13, 40, .1) 100%),
   radial-gradient(60% 100% at 92% 40%, rgba(124, 58, 237, .34), transparent 70%),
   radial-gradient(40% 60% at 70% 100%, rgba(150, 110, 255, .16), transparent 70%); }
+/* the Bet Stacks logo sits at the title's cap height, centred on its letters */
+.gbn-bsh .gbn-bsl { width: .8em; height: .8em; margin-top: .02em; }
+.gbn-bsh { gap: .22em; align-items: center; }

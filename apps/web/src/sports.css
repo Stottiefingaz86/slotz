@@ -3000,3 +3000,24 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 @keyframes sw-tick { from { transform: scale(.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sw-tick { animation: none; } }
 .sw-card.placed .wp-sum { display: none; }
+/* placed: the slip's receipt on the ticket (its tick header, the bet as its ticket), then Next pick */
+.sw-done { display: flex; flex-direction: column; gap: 12px; margin: 14px 20px 0; }
+.sw-rh { display: flex; align-items: center; gap: 12px; }
+.sw-done .tk4s { display: flex; flex-direction: column; }
+.sw-done .tk4-body::before, .sw-done .tk4-body::after { background: #1c2126; }
+.sw-done .sw-yes { height: 48px; }
+.sw-card.placed .wp-legs, .sw-card.placed > .wp-tear { display: none; }
+/* no rule above the ticket's footer */
+.sw-card .wp-id { border-top: 0; }
+.sw-done { align-items: stretch; }
+.sw-done .sw-yes { width: 100%; }
+/* placed: the slip's header (tick, Bet placed, the line) and the bet's details dark, without the silver top
+   (a ticket inside the ticket) */
+.sw-done .tk4-stub { display: none; }
+.sw-done .tk4 { background: #20262c; }
+.sw-done .tk4-body { border-top: 0; padding-top: 6px; }
+.sw-done .tk4-body::before, .sw-done .tk4-body::after { display: none; }
+/* one surface top to bottom: no tinted header to end in a line; the foil runs over the whole ticket */
+.sw-hero, .sw-card.boosted .sw-hero { background: none; overflow: visible; }
+.sw-card .sw-hero > .gbn-holo, .sw-card .sw-hero > .gbn-glare { bottom: auto; height: 1200px; border-radius: 0; }
+.sw-card .sw-glow { display: none; }
