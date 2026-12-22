@@ -2617,7 +2617,7 @@ function betPass(b: Bet) {
   return `<div class="wp sb-lit ${b.status}${live ? ' live' : ''}">
     <div class="wp-top"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>${c.esc(title)}</small>${st}</span><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<span class="wp-boost">${PARLAY_SVG}×${b.boost.toFixed(2)}</span>` : ''}<span class="wp-tools"><button type="button" class="wp-x" data-wp-share aria-label="Share to chat" title="Share to chat">${c.svg('share')}</button><button type="button" class="wp-x" data-wp-close aria-label="Close">${c.svg('close')}</button></span></div>
     <ul class="wp-legs">${b.legs.map((l) => passLeg(b, l)).join('')}</ul>
-    <div class="wp-tear" aria-hidden="true"></div>
+    <div class="wp-tear" data-wp-tear aria-hidden="true"></div>
     <div class="wp-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w${b.status === 'lost' ? ' z' : ''}"><small>${back[0]}</small><b>${back[1]}</b></span></div>
     ${cash}
     <div class="wp-id"><span>Bet ID ${betNo(b)}</span><span>${at(b.at)}</span></div>
@@ -2627,6 +2627,12 @@ let pass: { id: string; panel: HTMLElement; close: () => void } | null = null;
 function passHtml(b: Bet) {
   return `<div class="wpm-b" data-wp-body>${betPass(b)}</div>`;
 }
+/** the ticket's two bites, cut out where the perforation is (it moves as picks are added or the score line grows) */
+function placeNotch(root: ParentNode) {
+  const wp = root.querySelector<HTMLElement>('.wp');
+  const tear = wp?.querySelector<HTMLElement>('[data-wp-tear]');
+  if (wp && tear) wp.style.setProperty('--ty', `${tear.offsetTop}px`);
+}
 /** redraw the open ticket (live scores, cash out value) without moving it */
 function paintPass() {
   if (!pass) return;
@@ -2635,7 +2641,10 @@ function paintPass() {
   const body = pass.panel.querySelector<HTMLElement>('[data-wp-body]');
   if (!b || !body) return;
   const html = betPass(b);
-  if (body.innerHTML.trim() !== html.trim()) body.innerHTML = html;
+  if (body.innerHTML.trim() !== html.trim()) {
+    body.innerHTML = html;
+    placeNotch(body);
+  }
 }
 function openPass(id: string) {
   const b = bets.find((x) => x.id === id);
@@ -2644,6 +2653,8 @@ function openPass(id: string) {
   const { panel, close } = c.modal(passHtml(b), { onClose: () => (pass = null) });
   panel.classList.add('wpm-panel');
   pass = { id, panel, close };
+  placeNotch(panel);
+  requestAnimationFrame(() => placeNotch(panel));
 }
 async function cashOutReal(b: Bet, v: number, from?: HTMLElement) {
   try {

@@ -2630,9 +2630,10 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .wl.won .lg-r { background: var(--win, #3ddc84); color: #0e1a12; box-shadow: none; }
 .wl.lost .lg-r { background: #ef5d5e; color: #fff; box-shadow: none; }
 .wl.lost b { color: var(--text-2); }
-.wp-tear { position: relative; height: 0; margin: 4px 0; border-top: 2px dashed rgba(255, 255, 255, .12); }
-.wp-tear::before, .wp-tear::after { content: ''; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: rgba(9, 11, 13, .82); }
-.wp-tear::before { left: -10px; } .wp-tear::after { right: -10px; }
+/* the perforation: a dashed line that stops short of the two bites cut out of the ticket's edges (real holes, see
+   .wp's mask: what's behind the ticket shows through) */
+.wp-tear { position: relative; height: 0; margin: 4px 22px; border-top: 2px dashed rgba(255, 255, 255, .12); }
+.wp { --ty: -40px; -webkit-mask: radial-gradient(circle 11px at 0 var(--ty), transparent 10.5px, #000 11px), radial-gradient(circle 11px at 100% var(--ty), transparent 10.5px, #000 11px); -webkit-mask-composite: source-in; mask: radial-gradient(circle 11px at 0 var(--ty), transparent 10.5px, #000 11px), radial-gradient(circle 11px at 100% var(--ty), transparent 10.5px, #000 11px); mask-composite: intersect; }
 .wp-sum { display: flex; justify-content: space-between; align-items: flex-end; padding: 12px 20px 2px; }
 .wp-sum span { display: flex; flex-direction: column; gap: 2px; }
 .wp-sum span.w { align-items: flex-end; }
