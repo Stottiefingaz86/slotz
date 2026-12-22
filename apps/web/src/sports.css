@@ -3038,3 +3038,26 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 .sw-card::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--brand-logo) center 46% / 38% auto no-repeat; opacity: 0; filter: grayscale(1) brightness(1.4); transition: opacity .18s; }
 .sw-card:not([data-pos="0"])::after { opacity: .13; }
 .sw-cas::after { z-index: 3; }
+/* Bet Stacks header: a round back button on the left (closes the stack), like the sportsbook's page headers */
+.sw-card .sw-hero { display: flex; align-items: flex-start; gap: 14px; }
+.sw-back { position: relative; z-index: 2; flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 999px; background: #262d34; color: var(--text); cursor: pointer; transition: background .15s; }
+.sw-back:hover { background: #2f373f; }
+.sw-back .ic, .sw-back svg { width: 18px; height: 18px; }
+/* the My Bets ticket's topographic texture, always there and faint (strongest at the top), on Bet Stacks tickets,
+   the slip's confirmation ticket and the My Bets pop-up alike */
+.sw-card, .tk4, .wp { isolation: isolate; }
+.tk4 { position: relative; }
+.sw-card::before, .tk4::before, .wp::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--bp-topo) center top / cover no-repeat; opacity: .07;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .3) 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .3) 100%); }
+.tk4-stub, .tk4-body { position: relative; }
+/* a casino card that's just the game: its facts, more of its art, the buttons at the foot */
+.sw-facts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin: 16px 20px 0; }
+.sw-facts span { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 14px; background: #20262c; }
+.sw-facts small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.sw-facts b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sw-cas:not(.got) .sw-hero { min-height: 190px; }
+.sw-cas .sw-btns { margin-top: auto; }
+.sw-cas .sw-btns + .wp-id { margin-top: 14px; }
+/* the art and its shade fade out together, and are gone before the facts and buttons */
+.sw-cas .sw-art, .sw-cas .sw-shade { height: calc(100% + 70px); -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .8) 50%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .8) 50%, transparent 100%); }
+.sw-facts, .sw-cas .wp-legs { position: relative; z-index: 2; }

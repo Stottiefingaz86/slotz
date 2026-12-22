@@ -7020,3 +7020,8 @@ body.page-sports .m-backrow { display: none; }
 /* the Bet Stacks logo sits at the title's cap height, centred on its letters */
 .gbn-bsh .gbn-bsl { width: .8em; height: .8em; margin-top: .02em; }
 .gbn-bsh { gap: .22em; align-items: center; }
+/* My Bets from the sportsbook: a round back button on the left of the title, like the sportsbook's page headers */
+.acs-h.acs-hb { justify-content: flex-start; gap: 14px; }
+.acs-back { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--s1); color: var(--text); cursor: pointer; transition: background .15s; }
+.acs-back:hover { background: var(--s2); }
+.acs-back .ic { width: 18px; height: 18px; }

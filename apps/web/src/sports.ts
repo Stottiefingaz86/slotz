@@ -61,7 +61,7 @@ export interface SportsCtx {
   /** the boost banners' storm (lightning over an element), from the lobby */
   storm?: (el: HTMLElement) => void;
   /** a casino game's name and tile, for Bet Stacks' casino cards */
-  gameArt?: (id: string) => { name: string; src?: string } | undefined;
+  gameArt?: (id: string) => { name: string; src?: string; maxWinX?: number; rtp?: number; playing?: number } | undefined;
   /** is a Sports page the one on screen (the page area is shared with the casino) */
   showing?: () => boolean;
   /** the betslip's receipt is gone (closed, cleared or a new pick): rakeback held back for it can fly now */
@@ -2900,8 +2900,8 @@ function swipeCard(w: Swipe, i: number, n: number) {
     <div class="wp-top sw-hero" data-sw-hero><i class="tk4-sh" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big" data-sw-price><s>${odds(o.price)}</s><b class="bs-foil">${odds(bp)}</b></span>
-        <span class="ob-sticker sw-stk" data-sw-boost>${SW_BOLT}<span>Odds boost <em data-sw-pct>+15%</em></span></span></span>
-      <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
+        <span class="ob-sticker sw-stk" data-sw-boost>${SW_BOLT}<span>Odds boost <em data-sw-pct>+15%</em></span></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span>
+      </div>
     <ul class="wp-legs"><li class="wl">${mark}<div><b>${c.esc(o.label + ln)}</b><small><span>${c.esc(m.name)}</span>${state}</small><small><span>${c.esc(title(f))}</span></small></div><em data-sw-legp><b class="bs-foil">${odds(bp)}</b></em></li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
     <div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Boost ends in</small><b data-sw-left>20s</b></span><span class="w"><small data-sw-paysl>$${st0} pays</small><b data-sw-pays>${usd(st0 * dec(bp))}</b></span></div>
@@ -2933,10 +2933,11 @@ function casinoCard(k: StackCasino, i: number, n: number) {
     <div class="wp-top sw-hero" data-sw-hero>${art?.src ? `<img class="sw-art" src="${c.esc(art.src)}" alt="" draggable="false">` : ''}<i class="sw-shade" aria-hidden="true"></i><i class="tk4-sh" aria-hidden="true"></i>
       <span class="wp-h"><span class="wp-k"><small>Bet Stacks · ${i + 1} of ${n}</small></span>
         <span class="sw-big"><b class="${offer || k.got ? 'bs-foil' : ''}">${c.esc(big)}</b></span>
-        <span class="ob-sticker sw-stk">${SW_BOLT}<span>${k.got ? 'Claimed' : offer ? 'Casino · On us' : 'Casino'}</span></span></span>
-      <span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
+        <span class="ob-sticker sw-stk">${SW_BOLT}<span>${k.got ? 'Claimed' : offer ? 'Casino · On us' : 'Casino'}</span></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span>
+      </div>
     <ul class="wp-legs"><li class="wl"><span class="sw-gt">${art?.src ? `<img src="${c.esc(art.src)}" alt="" draggable="false">` : ''}</span><div><b>${c.esc(name)}</b><small><span>${c.esc(leg)}</span></small></div>${worth && k.got ? `<em>${worth}</em>` : ''}</li></ul>
     <div class="wp-tear" data-sw-tear aria-hidden="true"></div>
+    ${!offer && art ? `<div class="sw-facts">${art.maxWinX ? `<span><small>Max win</small><b>${Math.round(art.maxWinX).toLocaleString('en-US')}×</b></span>` : ''}${art.rtp ? `<span><small>RTP</small><b>${(art.rtp * 100).toFixed(2).replace(/\.?0+$/, '')}%</b></span>` : ''}${art.playing ? `<span><small>Playing now</small><b>${art.playing.toLocaleString('en-US')}</b></span>` : `<span><small>Fair</small><b>Provably</b></span>`}</div>` : ''}
     ${offer ? `<div class="wp-sum"><span class="sw-tm" data-sw-tm><small>Offer ends in</small><b data-sw-left>20s</b></span><span class="w"><small>Worth</small><b>${worth}</b></span></div><i class="sw-bar" data-sw-barw><i data-sw-bar></i></i>` : ''}
     <div class="sw-btns"><button type="button" class="sw-no" data-sw-no>${SW_X}Skip</button>${btn}</div>
     <div class="wp-id"><span>Swipe to skip</span><span>${offer ? 'One claim a day' : ''}</span></div>

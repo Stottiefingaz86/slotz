@@ -2314,7 +2314,9 @@ function acctShell(title: string, icon: string, menu: [string, string, boolean][
   // on phones My Bets leads with Casino / Sports / Other, then the status tabs (with Filter at their end) on one line
   const lead = icon === 'bets' ? `<div class="acs-lead">${betKinds()}</div>` : '';
   return `<section class="acs">
-    <header class="acs-h"><h1>${svg(icon)}${esc(title)}</h1><button class="acs-x" data-acs-close aria-label="Close">${svg('close')}</button></header>
+    ${icon === 'bets' && betsFromSports
+      ? `<header class="acs-h acs-hb"><button class="acs-back" data-acs-close aria-label="Back">${svg('chevl')}</button><h1>${esc(title)}</h1></header>`
+      : `<header class="acs-h"><h1>${svg(icon)}${esc(title)}</h1><button class="acs-x" data-acs-close aria-label="Close">${svg('close')}</button></header>`}
     <div class="acs-b">
       ${lead}<nav class="acs-nav${navEnd ? ' has-end' : ''}" aria-label="${esc(title)}">${menu.map(([k, l, on]) => `<button class="${on ? 'on' : ''}" ${attr}="${esc(k)}">${esc(l)}</button>`).join('')}${navEnd ? `<span class="acs-nend">${navEnd}</span>` : ''}</nav>
       <div class="acs-main">${body}</div>
@@ -3451,6 +3453,8 @@ function refreshLpPromo() {
 const usdShortL = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 1 })}M` : n >= 1000 ? `$${(n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : `$${Math.round(n)}`);
 
 let lastBrowse = 'start';
+/** My Bets opened from the sportsbook: it wears a back button on the left (from the account menu, Close on the right) */
+let betsFromSports = false;
 let shownView = '';
 /** phones: pages you open from a menu get a back button by their title, back to where you came from */
 let viewTrail: string[] = [];
@@ -6872,7 +6876,7 @@ async function boot() {
     storm: (el) => stormOn(el, HOLO_STORM),
     gameArt: (id) => {
       const g = byId(id);
-      return g ? { name: g.name, src: g.tile ?? g.thumb } : undefined;
+      return g ? { name: g.name, src: g.tile ?? g.thumb, maxWinX: g.maxWinX, rtp: g.rtp, playing: playing[g.id] } : undefined;
     },
     showing: () => isSports(state.view),
     // the casino Home's sports rows fill in once the board arrives
@@ -6924,6 +6928,7 @@ async function boot() {
     modal: (html, opts) => modal(html, opts),
     confetti: (from) => confetti(from),
     openBets: () => {
+      betsFromSports = true;
       acct.filter.kind = 'sports';
       state.view = 'bets';
       renderContent();
@@ -7086,7 +7091,9 @@ async function boot() {
       void settingsClick(t).then((done) => done && undefined);
       if (t.closest('[data-st-sec], [data-st-eye], [data-st-copykey], [data-st-tfa-off], [data-st-kyc-reset], [data-st-break], [data-st-submit], [data-ai-connect], [data-ai-copy], [data-ai-revoke], [data-st-resend], [data-st-phone-redo], [data-st-sms-start], [data-st-sms-cancel]')) return;
     }
+    if (t.closest('[data-view="bets"]')) betsFromSports = false;
     if (t.closest('[data-acs-close]')) {
+      betsFromSports = false;
       state.view = lastBrowse;
       state.nav = navFor(state.view);
       renderContent();
