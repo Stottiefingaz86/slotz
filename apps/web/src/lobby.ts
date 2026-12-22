@@ -3,7 +3,7 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, betFilterBtn, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, betFilterBtn, boardCounts, pnlSpark, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -2242,7 +2242,7 @@ function accountPage(view: 'bets' | 'txs') {
     const groups = betGroups(bets);
     const pg = Math.min(acct.page.bets ?? 0, Math.max(0, Math.ceil(groups.length / AC_PER) - 1));
     acct.page.bets = pg;
-    body = `${betKinds()}<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b></div></div>
+    body = `${betKinds()}<div class="rp-stats ac-stats"><div><small>Bets</small><b>${bets.length}</b></div><div><small>Wagered</small><b>${amt(staked, cur)}</b></div><div><small>Won</small><b>${amt(won, cur)}</b></div><div class="pnl"><small>Net</small><b class="${won - staked >= 0 ? 'up' : 'down'}">${won - staked >= 0 ? '+' : '−'}${amt(won - staked, cur)}</b>${pnlSpark([...bets].sort((a, b) => a.at - b.at).map((b) => b.win - b.stake))}</div></div>
     ${
       bets.length
         ? `<div class="rt ac-t"><div class="rt-row rt-h"><span>Game</span><span>Time</span><span class="rt-n">Bet</span><span class="rt-n">Multiplier</span><span class="rt-n">Payout</span><span class="rt-n">Round</span></div>${groups

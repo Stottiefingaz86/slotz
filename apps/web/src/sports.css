@@ -2574,13 +2574,17 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .fb-chip .ic, .fb-chip svg { width: 15px; height: 15px; }
 .fb-chip.on { background: #e8ecf0; color: #12161a; }
 .sb-fpop .lo-btns { margin-top: 4px; }
-/* stats: one compact strip on phones, not four cards */
+/* My Bets stats (Casino and Sports alike): the Net card carries the P&L trend; on phones one compact strip, not four cards */
+.ac-stats .pnl { position: relative; overflow: hidden; }
+.ac-stats .pnl b { position: relative; }
+.ac-stats .pnl .pnl-sp { position: absolute; right: 14px; bottom: 14px; width: 46%; height: 34px; pointer-events: none; }
 @media (max-width: 767px) {
-  .sb-bstats { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 0 !important; padding: 12px 6px; border-radius: 16px; background: #1b2025; }
-  .sb-bstats > div { padding: 0 8px !important; background: none !important; border-radius: 0 !important; min-height: 0 !important; box-shadow: none !important; }
-  .sb-bstats > div + div { border-left: 1px solid rgba(255, 255, 255, .06); }
-  .sb-bstats small { font-size: 11.5px !important; }
-  .sb-bstats b { font-size: 15px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acs-main .ac-stats { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 0 !important; padding: 12px 6px; border-radius: 16px; background: #1b2025; }
+  .acs-main .ac-stats > div { padding: 0 8px !important; background: none !important; border-radius: 0 !important; min-height: 0 !important; box-shadow: none !important; }
+  .acs-main .ac-stats > div + div { border-left: 1px solid rgba(255, 255, 255, .06); }
+  .acs-main .ac-stats small { font-size: 11.5px !important; }
+  .acs-main .ac-stats b { font-size: 15px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acs-main .ac-stats .pnl .pnl-sp { position: static; display: block; width: 100%; height: 16px; margin-top: 4px; }
 }
 
 /* the ticket: a pop-up of its own (the ticket is the card), the actions under it */
@@ -2588,13 +2592,8 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .wpm-panel > .modal-x, .wpm-panel > .sheet-grip { display: none; }
 .wpm-b { max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 22px; }
 .wpm-b::-webkit-scrollbar { display: none; }
-/* dark all through, with the ticket's topographic lines drawn in holographic foil (the holo picture seen through
-   the contour lines), a soft light from the top corner, and one slow sheen when it opens */
-.wp { position: relative; isolation: isolate; border-radius: 22px; overflow: hidden; background: #1c2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
-.wp::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--pk-holo) 30% 35% / 240% 240%; -webkit-mask: var(--bp-topo) center / cover no-repeat; mask: var(--bp-topo) center / cover no-repeat; opacity: .05; transition: opacity 450ms ease, background-position 1600ms ease; }
-/* subtle at rest; on hover the contour lines catch the light and the holo colours drift across them */
-@media (hover: hover) { .wp:hover::before { opacity: .2; background-position: 75% 65%; } }
-.wp::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, .07), transparent 70%); }
+/* dark all through; the topographic foil is the banners' own (sb-lit): it only comes through on hover */
+.wp { position: relative; isolation: isolate; border-radius: 22px; overflow: hidden; background-color: #1c2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
 .wp-top { position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 10px 20px; }
 .wp-top .tk4-sh { mix-blend-mode: overlay; opacity: .5; }
 .wp-h { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
@@ -2653,6 +2652,15 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 /* Filter as an icon button: the count of what's on sits on its corner */
 .sb-bfb.ico { position: relative; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 12px; }
 .sb-bfb.ico svg { width: 18px; height: 18px; }
-.sb-bfb.ico i { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; font-size: 10.5px; }
+/* the count sits just inside the corner, so nothing around it (a scrolling tab bar) can cut it off */
+.sb-bfb.ico i { position: absolute; top: 3px; right: 3px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 10px; }
 /* phones: My Bets' Filter is at the end of the tabs, so the count row goes */
 @media (max-width: 899px) { .acs-main .sb-bbar { display: none; } }
+
+/* a pick flying into the slip: a price chip on an arc, a short trail of dots behind it */
+.sb-fly { position: fixed; z-index: 9999; width: 0; height: 0; pointer-events: none; }
+.sb-fly > * { position: absolute; left: 0; top: 0; translate: -50% -50%; will-change: transform, opacity; }
+.sb-fly-chip { display: block; padding: 6px 11px; border-radius: 999px; background: #e8ecf0; color: #12161a; font-size: 13px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
+.sb-fly-dot { width: 9px; height: 9px; border-radius: 50%; background: #e8ecf0; }
+.bs-l.new.bump { animation: bs-land 380ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes bs-land { 40% { background-color: rgba(255, 255, 255, .06); } }

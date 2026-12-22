@@ -599,9 +599,19 @@ function foilIcon(kind: MyPrize['kind']) {
   const k = `fbf${++foilN}`;
   const grad = `<defs><linearGradient id="${k}" x1="0" y1="0" x2="1" y2="1" spreadMethod="reflect"><stop offset="0" stop-color="#ffffff"/><stop offset=".25" stop-color="#ffb8e6"/><stop offset=".5" stop-color="#b9a4ff"/><stop offset=".75" stop-color="#9fe2ff"/><stop offset="1" stop-color="#ffffff"/><animateTransform attributeName="gradientTransform" type="translate" values="0 0;.6 .6;0 0" dur="3s" repeatCount="indefinite"/></linearGradient></defs>`;
   if (kind === 'parlay') return PARLAY_SVG.replace('class="pk-ic"', 'class="ic fb-foil"');
-  const path = kind === 'freebet'
-    ? 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V6Zm6 1v2h2V7h-2Zm0 4v2h2v-2h-2Zm0 4v2h2v-2h-2Z'
-    : 'M13 2L4 14h7l-1 8 9-12h-7z';
+  // the free bet: a silver ticket like the confirmation ticket (side notches, a perforation, a star) with a light sweeping across
+  if (kind === 'freebet') {
+    const T = 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2.4a2.6 2.6 0 0 0 0 5.2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.4a2.6 2.6 0 0 0 0-5.2V7Z';
+    return `<svg class="ic fb-foil fb-tix" viewBox="0 0 24 24" aria-hidden="true"><defs>
+      <linearGradient id="${k}s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6f8fb"/><stop offset=".45" stop-color="#d9dee6"/><stop offset=".7" stop-color="#e9e3f4"/><stop offset="1" stop-color="#c3cad4"/></linearGradient>
+      <linearGradient id="${k}w" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="${k}c"><path d="${T}"/></clipPath></defs>
+      <path d="${T}" fill="url(#${k}s)"/>
+      <g clip-path="url(#${k}c)"><rect x="-14" y="0" width="7" height="24" fill="url(#${k}w)" transform="skewX(-18)" opacity=".85"><animate attributeName="x" values="-14;-14;30" keyTimes="0;.55;1" dur="3.2s" repeatCount="indefinite"/></rect></g>
+      <path d="M15.5 6.6v10.8" stroke="rgba(18,22,26,.32)" stroke-width="1.1" stroke-dasharray="1.4 1.4" stroke-linecap="round"/>
+      <path d="M9.40 8.60L10.31 10.95L12.82 11.09L10.87 12.68L11.52 15.11L9.40 13.75L7.28 15.11L7.93 12.68L5.98 11.09L8.49 10.95Z" fill="rgba(18,22,26,.62)" stroke="rgba(18,22,26,.62)" stroke-width=".5" stroke-linejoin="round"/></svg>`;
+  }
+  const path = 'M13 2L4 14h7l-1 8 9-12h-7z';
   return `<svg class="ic fb-foil" viewBox="0 0 24 24" aria-hidden="true">${grad}<path d="${path}" fill="url(#${k})" fill-rule="evenodd" stroke="rgba(60,10,40,.45)" stroke-width=".6" stroke-linejoin="round"/></svg>`;
 }
 const TICKET_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V6Zm6 1v2h2V7h-2Zm0 4v2h2v-2h-2Zm0 4v2h2v-2h-2Z"/></svg>';
@@ -750,11 +760,70 @@ function syncBar() {
 }
 /** a new pick: the bar takes it with a small pop (the slip stays shut until it's opened) */
 function bump() {
-  for (const el of document.querySelectorAll<HTMLElement>('.bs-bar, .mnav .mp-slip')) {
+  const from = pickFrom;
+  pickFrom = null;
+  if (from) requestAnimationFrame(() => flyToSlip(from));
+  else bumpNow();
+}
+function bumpNow() {
+  for (const el of document.querySelectorAll<HTMLElement>('.bs-bar, .mnav .mp-slip, .bs-l.new')) {
     el.classList.remove('bump');
     void el.offsetWidth;
     el.classList.add('bump');
   }
+}
+/** the price button a pick was made from, so the pick can be seen flying into the slip */
+let pickFrom: { r: DOMRect; text: string } | null = null;
+// on screen and drawn (offsetParent can't tell: it's null for anything fixed, like the Selections bar)
+const shown = (el: Element | null): el is HTMLElement => {
+  if (!el || (el as HTMLElement).hidden) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden';
+};
+/** the pick, as a little price chip, arcs from its button into the slip (the new line when the slip is open, the
+ *  Betslip button when it isn't) with a short trail behind it; the slip bumps as it lands. Transform and opacity only */
+function flyToSlip(from: { r: DOMRect; text: string }) {
+  const done = () => bumpNow();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+  const fresh = document.querySelector('.bs-l.new');
+  const to = [fresh, ...document.querySelectorAll('.bs-bar, .mnav .mp-slip, [data-bs-open]')].find(shown);
+  if (!to) return done();
+  const r1 = to.getBoundingClientRect();
+  const x0 = from.r.left + from.r.width / 2, y0 = from.r.top + from.r.height / 2;
+  const x1 = fresh && to === fresh ? r1.left + 40 : r1.left + r1.width / 2, y1 = r1.top + r1.height / 2;
+  const dx = x1 - x0, dy = y1 - y0;
+  if (Math.hypot(dx, dy) < 30) return done();
+  // the arc's top: above the higher of the two ends, more for a longer trip
+  const lift = Math.min(140, 40 + Math.hypot(dx, dy) * 0.18);
+  const mx = dx / 2, my = Math.min(0, dy) - lift;
+  const ms = Math.min(720, 420 + Math.hypot(dx, dy) * 0.25);
+  const path = (s0: number, s1: number, o0: number, o1: number): Keyframe[] => [
+    { transform: `translate(0px, 0px) scale(${s0})`, opacity: o0 },
+    { transform: `translate(${mx}px, ${my}px) scale(${(s0 + s1) / 2})`, opacity: o0, offset: 0.45 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${s1})`, opacity: o1 },
+  ];
+  const layer = document.createElement('div');
+  layer.className = 'sb-fly';
+  layer.style.left = `${x0}px`;
+  layer.style.top = `${y0}px`;
+  // the trail first, so the chip flies over it
+  const dots = [0.5, 0.4, 0.3, 0.22, 0.15].map((o, i) => {
+    const d = document.createElement('i');
+    d.className = 'sb-fly-dot';
+    layer.appendChild(d);
+    return d.animate(path(1 - i * 0.12, 0.4, o, 0), { duration: ms, delay: 26 * (i + 1), easing: 'cubic-bezier(.45, 0, .3, 1)', fill: 'both' });
+  });
+  const chip = document.createElement('b');
+  chip.className = 'sb-fly-chip';
+  chip.textContent = from.text;
+  layer.appendChild(chip);
+  document.body.appendChild(layer);
+  const a = chip.animate(path(1, 0.5, 1, 0.9), { duration: ms, easing: 'cubic-bezier(.45, 0, .3, 1)', fill: 'forwards' });
+  a.onfinish = () => {
+    done();
+    void Promise.all(dots.map((d) => d.finished.catch(() => 0))).then(() => layer.remove());
+  };
+  a.oncancel = () => layer.remove();
 }
 // ------------------------------------------------------------------ the side menu
 function menuSport(current: string) {
@@ -2348,6 +2417,20 @@ const betKindOf = (b: Bet): Exclude<BetKind, 'all'> => (b.legs.some((l) => futur
 const betReturn = (b: Bet) => (b.status === 'open' ? b.stake * b.dec : b.paid);
 const FILTER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const betSports = () => [...new Set(bets.flatMap((b) => b.legs.map((l) => l.sport)))].filter(Boolean).sort((a, b) => (SPORT_NAME[a] ?? a).localeCompare(SPORT_NAME[b] ?? b));
+/** the Net card's trend: profit and loss running across the bets, oldest first (green while up, red while down);
+ *  the dashed line is break-even. Casino's My Bets uses it too */
+export function pnlSpark(deltas: number[]) {
+  if (deltas.length < 2) return '';
+  let run = 0;
+  const pts = [0, ...deltas.map((d) => (run += d))];
+  const lo = Math.min(0, ...pts), hi = Math.max(0, ...pts), span = hi - lo || 1;
+  const X = (i: number) => (i / (pts.length - 1)) * 100, Y = (v: number) => 30 - ((v - lo) / span) * 28;
+  const line = pts.map((v, i) => `${X(i).toFixed(2)},${Y(v).toFixed(2)}`).join(' ');
+  const up = run >= 0;
+  const col = up ? '#1fbf75' : '#ef5d5e';
+  const id = `pnl${Math.round(Math.random() * 1e6)}`;
+  return `<svg class="pnl-sp" viewBox="0 0 100 32" preserveAspectRatio="none" aria-label="Profit and loss trend: ${up ? 'up' : 'down'}" role="img"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><line x1="0" x2="100" y1="${Y(0).toFixed(2)}" y2="${Y(0).toFixed(2)}" stroke="rgba(255,255,255,.14)" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/><polygon points="0,${Y(0).toFixed(2)} ${line} 100,${Y(0).toFixed(2)}" fill="url(#${id})"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
 /** the Filter button (an icon, with how many filters are on): sort and filters are in its pop-up */
 export function betFilterBtn() {
   const on = (betView.kind !== 'all' ? 1 : 0) + (betView.sport !== 'all' ? 1 : 0) + (betView.sort !== 'new' ? 1 : 0);
@@ -2405,7 +2488,7 @@ export function sportsBetsBody(filter: string) {
   const back = list.reduce((a, b) => a + (b.status === 'open' ? 0 : b.paid), 0);
   const settledStake = list.filter((b) => b.status !== 'open').reduce((a, b) => a + b.stake, 0);
   const net = back - settledStake;
-  const stats = `<div class="rp-stats ac-stats sb-bstats"><div><small>Bets</small><b>${list.length}</b></div><div><small>Wagered</small><b>${usd(staked)}</b></div><div><small>Won</small><b>${usd(back)}</b></div><div><small>Net</small><b class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? '+' : '−'}${usd(Math.abs(net))}</b></div></div>`;
+  const stats = `<div class="rp-stats ac-stats sb-bstats"><div><small>Bets</small><b>${list.length}</b></div><div><small>Wagered</small><b>${usd(staked)}</b></div><div><small>Won</small><b>${usd(back)}</b></div><div class="pnl"><small>Net</small><b class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? '+' : '−'}${usd(Math.abs(net))}</b>${pnlSpark(list.filter((b) => b.status !== 'open').sort((a, b) => (a.settledAt ?? a.at) - (b.settledAt ?? b.at)).map((b) => b.paid - b.stake))}</div></div>`;
   const bar = bets.length ? betBar(list.length) : '';
   if (!list.length && narrowed && bets.length) return `${stats}${bar}<div class="rt-empty"><span class="rp-k big">${c.svg('bets')}</span><b>No bets match these filters</b><p>Try another type or sport, or show everything.</p><button type="button" class="sb-btn" data-sb-bf="clear:1">Show all bets</button></div>`;
   if (!list.length) return `${stats}${bar}<div class="rt-empty"><span class="rp-k big">${c.svg('bets')}</span><b>${filter === 'open' ? 'No pending bets' : filter === 'live' ? 'Nothing live right now' : 'No sports bets here yet'}</b><p>Pick a price on any game, enter a stake and place it. Your bets show here with live scores.</p><button type="button" class="sb-btn" data-view="sports">Find a game</button></div>`;
@@ -2530,7 +2613,8 @@ function betPass(b: Bet) {
     : '';
   const back = b.status === 'open' ? ['To win', usd(win)] : b.status === 'lost' ? ['Returned', usd(0)] : [b.status === 'cashout' ? 'Cashed out' : 'Paid', usd(b.paid)];
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-  return `<div class="wp ${b.status}${live ? ' live' : ''}">
+  // the banners' foil: nothing at rest, the topographic lines and a soft light following the pointer on hover
+  return `<div class="wp sb-lit ${b.status}${live ? ' live' : ''}">
     <div class="wp-top"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>${c.esc(title)}</small>${st}</span><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<span class="wp-boost">${PARLAY_SVG}×${b.boost.toFixed(2)}</span>` : ''}<span class="wp-tools"><button type="button" class="wp-x" data-wp-share aria-label="Share to chat" title="Share to chat">${c.svg('share')}</button><button type="button" class="wp-x" data-wp-close aria-label="Close">${c.svg('close')}</button></span></div>
     <ul class="wp-legs">${b.legs.map((l) => passLeg(b, l)).join('')}</ul>
     <div class="wp-tear" aria-hidden="true"></div>
@@ -3358,6 +3442,7 @@ export function initSports(ctx: SportsCtx) {
     const pk = t.closest<HTMLElement>('[data-pick]');
     if (pk) {
       e.preventDefault();
+      pickFrom = inSlip(pk.dataset.pick!) ? null : { r: pk.getBoundingClientRect(), text: (pk.querySelector('b')?.textContent || pk.textContent || '').trim().slice(-6) };
       const [fid, oid] = pk.dataset.pick!.split('|') as [string, string];
       const bo = (board?.boosts ?? []).find((b) => b.id === fid);
       if (bo) {
@@ -3422,6 +3507,7 @@ export function initSports(ctx: SportsCtx) {
     if (pa) {
       e.preventDefault();
       const keys = pa.dataset.sbParlay!.split(',');
+      pickFrom = keys.every(inSlip) ? null : { r: pa.getBoundingClientRect(), text: `${keys.length} legs` };
       if (keys.every(inSlip)) slip = slip.filter((p) => !keys.includes(p.key));
       else
         for (const k of keys) {
@@ -3437,7 +3523,7 @@ export function initSports(ctx: SportsCtx) {
         }
       saveSlip();
       paintSlip();
-      bump();
+      if (pickFrom) bump();
       if (keys.every(inSlip)) offSportsOpen();
       if (root?.isConnected) paint(false);
       return;
