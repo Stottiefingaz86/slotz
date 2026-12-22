@@ -7047,3 +7047,6 @@ body.page-sports .m-backrow { display: none; }
 .lp-th:hover > .gbn-glare { opacity: 1; }
 /* the Cmd + K hint sits clear of the search bar's round end */
 .search { padding-right: 14px !important; }
+/* Bet Stacks cooling down: the menu row shows the time left, the banner's button says when the next stack is ready */
+.sn-row .sb-cd { position: static !important; flex: none; width: auto !important; height: auto !important; margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #262d34; color: var(--text-2); font-style: normal; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sb-cooling .gbn-cta { font-variant-numeric: tabular-nums; }

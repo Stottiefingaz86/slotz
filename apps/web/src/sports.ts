@@ -2968,16 +2968,52 @@ const stackWait = (nextAt: number) => {
   const mins = Math.max(1, Math.ceil((nextAt - Date.now()) / 60_000));
   c.toast(`Your next stack is ready at ${clock(nextAt)}, in ${mins} min. Each one is new picks.`, 'info', { title: 'Next stack soon' });
 };
+/** when the next stack is ready (0: ready now) */
+export const stackReadyAt = () => {
+  const t = Number(localStorage.getItem('smr.sb.stackDone') ?? 0) + STACK_WAIT;
+  return t > Date.now() ? t : 0;
+};
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+/** while a stack is cooling down, everything that opens Bet Stacks (banners, the menu row, the promo card) counts down
+ *  to the next one; back to normal when it's ready */
+let stackTick = 0;
+export function stackClock() {
+  const ready = stackReadyAt();
+  for (const el of document.querySelectorAll<HTMLElement>('[data-sb-stack]')) {
+    el.classList.toggle('sb-cooling', !!ready);
+    if (el.classList.contains('sn-row')) {
+      let b = el.querySelector<HTMLElement>('.sb-cd');
+      if (ready && !b) (b = document.createElement('em')), (b.className = 'sb-cd'), el.append(b);
+      if (b) ready ? (b.textContent = mmss(ready - Date.now())) : b.remove();
+      continue;
+    }
+    // the button's words: "Next stack in 41:20", then back to what they said
+    const leaf = [...el.querySelectorAll<HTMLElement>('*')].find((x) => !x.children.length && /^(Open Bet Stacks|Next stack in [\d:]+)$/.test(x.textContent?.trim() ?? ''));
+    if (leaf) leaf.textContent = ready ? `Next stack in ${mmss(ready - Date.now())}` : 'Open Bet Stacks';
+  }
+  clearTimeout(stackTick);
+  if (ready) stackTick = window.setTimeout(stackClock, 1000);
+}
 /** the server answered that it has no Bet Stacks: the stack runs as the preview (nothing real is placed or given) */
 let stackPreview = false;
 export async function openBetStack() {
+  // finished one on this device within the hour: wait (whatever the server says)
+  const ready = stackReadyAt();
+  if (ready) return stackWait(ready);
   let picks: Swipe[] = [];
   let casino: StackCasino[] = [];
   let casinoFirst = false;
   if (realMode()) {
     try {
       const r = await c.call<{ picks: Swipe[]; casino: StackCasino[]; casinoFirst?: boolean; nextAt?: number }>('betStack', { stars: [...starred], seen: seenEv });
-      if (r.nextAt) return stackWait(r.nextAt);
+      if (r.nextAt) {
+        localStorage.setItem('smr.sb.stackDone', String(r.nextAt - STACK_WAIT));
+        stackClock();
+        return stackWait(r.nextAt);
+      }
       picks = r.picks;
       casino = r.casino;
       casinoFirst = !!r.casinoFirst;
@@ -3097,8 +3133,10 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       doneSent = true;
       const next = Date.now() + STACK_WAIT;
       sum.textContent += `. Your next stack is ready at ${clock(next)}.`;
-      if (local) localStorage.setItem('smr.sb.stackDone', String(Date.now()));
-      else void c.call('betStackDone', {}).catch(() => undefined);
+      // this device remembers too (so a slow or older server can't lose it); the server's word counts across devices
+      localStorage.setItem('smr.sb.stackDone', String(Date.now()));
+      if (!local) void c.call('betStackDone', {}).catch(() => undefined);
+      stackClock();
     }
     // the next ticket's boost (and its lightning) starts once the last one has landed, not during the throw
     const i = at;
@@ -4270,6 +4308,8 @@ let liveTimer = 0;
 
 export function initSports(ctx: SportsCtx) {
   c = ctx;
+  // a stack cooling down when the page opens: the countdowns start straight away
+  setTimeout(stackClock, 1200);
   // a team logo that won't load falls back to the drawn badge (abbreviation on the team colour)
   document.addEventListener('error', (e) => {
     const img = e.target as HTMLElement;
