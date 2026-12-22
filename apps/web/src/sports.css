@@ -2795,53 +2795,85 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .bs-maxb:hover { background: rgba(255, 255, 255, .12); color: var(--text); }
 .bs-sin.over { box-shadow: inset 0 0 0 1.5px #ef5d5e; }
 .bs-sin.over .bs-sl { color: #ff8a8a; }
-/* ---------------------------------------------------------------- More picks: a swipe deck of related bets */
-.sw-panel { width: min(420px, calc(100vw - 24px)); }
-.sw { display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 2px; }
-.sw-h { display: flex; flex-direction: column; gap: 4px; }
-.sw-h b { font-size: 20px; font-weight: 800; }
-.sw-h span { color: var(--muted); font-size: 13.5px; }
-.sw-deck { position: relative; height: 330px; }
-.sw-card { position: absolute; inset: 0; z-index: calc(50 - var(--i)); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #232a31; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); cursor: grab; touch-action: pan-y; user-select: none; transform-origin: 50% 110%; }
-/* the next two peek out behind the top one */
-.sw-card:not(:first-of-type) { pointer-events: none; }
-.sw-card { --d: calc(var(--i) - var(--at, 0)); }
-.sw-card:nth-of-type(2) { transform: translateY(10px) scale(.96); opacity: .7; }
-.sw-card:nth-of-type(3) { transform: translateY(20px) scale(.92); opacity: .4; }
-.sw-card:nth-of-type(n + 4) { opacity: 0; }
-.sw-card:first-of-type { transition: transform 220ms cubic-bezier(.2, .7, .3, 1); }
+/* ---------------------------------------------------------------- More picks: a swipe deck of related bets
+   our ticket card (dark, foil on hover) is the whole pop-up: title, game, pick and buttons all inside it */
+.modal-panel.sw-panel { width: min(400px, calc(100% - 24px)); }
+.sw-deck { position: relative; height: 470px; }
+.sw-card { position: absolute; inset: 0; z-index: calc(50 - var(--i, 0)); display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 22px; background-color: #1c2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); cursor: grab; touch-action: pan-y; user-select: none; transform-origin: 50% 110%; }
 .sw-card:active { cursor: grabbing; }
+/* the next card waits behind, a step down; the rest are hidden */
+.sw-card:not(:first-of-type) { pointer-events: none; }
+.sw-card:nth-of-type(2) { transform: translateY(12px) scale(.95); background-color: #191e22; }
+.sw-card:nth-of-type(2) > * { visibility: hidden; }
+.sw-card:nth-of-type(n + 3) { visibility: hidden; }
+.sw-card.sw-end { z-index: 0; }
+.sw-card.sw-end:first-of-type { pointer-events: auto; cursor: default; }
+.sw-hd { display: flex; align-items: center; gap: 10px; }
+.sw-hd b { font-size: 18px; font-weight: 800; }
+.sw-hd span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.sw-x { display: grid; place-items: center; width: 34px; height: 34px; margin-left: auto; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--text-2); cursor: pointer; }
+.sw-x:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
+.sw-x svg { width: 16px; height: 16px; }
 .sw-top { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; font-weight: 700; }
-.sw-top em { margin-left: auto; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, .07); color: var(--text-2); font-style: normal; font-size: 12px; font-weight: 700; }
-.sw-teams { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 6px; }
-.sw-teams > :not(.sw-vs) { transform: scale(1.35); }
+.sw-top em { margin-left: auto; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--text-2); font-style: normal; font-size: 12px; font-weight: 700; }
+.sw-teams { display: flex; align-items: center; justify-content: center; gap: 20px; margin-top: 8px; }
+.sw-teams > :not(.sw-vs) { transform: scale(1.4); }
 .sw-vs { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .sw-match { text-align: center; font-size: 16px; font-weight: 800; }
-.sw-pick { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 12px; align-items: center; margin-top: auto; padding: 12px 14px; border-radius: 14px; background: rgba(0, 0, 0, .22); }
+.sw-pick { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 12px; align-items: center; margin-top: auto; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); }
 .sw-pick small { color: var(--muted); font-size: 12.5px; font-weight: 700; }
 .sw-pick b { grid-row: 2; font-size: 17px; font-weight: 800; }
-.sw-price { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; min-width: 76px; height: 44px; padding: 0 12px; border-radius: 12px; background: #2f373f; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.sw-stamp { position: absolute; top: 18px; padding: 4px 12px; border-radius: 10px; font-style: normal; font-size: 18px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
-.sw-stamp.add { left: 16px; color: #3ddc97; box-shadow: inset 0 0 0 2.5px #3ddc97; opacity: var(--add, 0); transform: rotate(-12deg); }
-.sw-stamp.skip { right: 16px; color: #ff8080; box-shadow: inset 0 0 0 2.5px #ff8080; opacity: var(--skip, 0); transform: rotate(12deg); }
-.sw-end { position: absolute; inset: 0; z-index: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
-.sw-end.on { display: flex; }
-.sw-end b { font-size: 18px; font-weight: 800; }
-.sw-end span { color: var(--muted); font-size: 14px; }
-.sw-end .lo-go { margin-top: 6px; height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--acc); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
-.sw-btns { display: flex; align-items: center; justify-content: center; gap: 28px; }
-.sw-btns.done { visibility: hidden; }
-.sw-btns button { display: grid; place-items: center; width: 58px; height: 58px; border: 0; border-radius: 999px; cursor: pointer; transition: transform 150ms, background-color 150ms; }
-.sw-btns button svg { width: 24px; height: 24px; }
-.sw-btns button:active { transform: scale(.92); }
-.sw-no { background: #2a3138; color: #ff8080; }
+.sw-price { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; min-width: 76px; height: 44px; padding: 0 12px; border-radius: 12px; background: #2a3138; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sw-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sw-btns button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; transition: background-color 150ms, filter 150ms; }
+.sw-btns svg { width: 18px; height: 18px; }
+.sw-no { background: #2a3138; color: var(--text); }
 .sw-no:hover { background: #323a42; }
 .sw-yes { background: var(--acc); color: #fff; }
 .sw-yes:hover { filter: brightness(1.08); }
-.sw-n { min-width: 56px; color: var(--muted); font-size: 13px; font-weight: 700; text-align: center; }
-@media (max-width: 420px) { .sw-deck { height: 310px; } }
-/* the cards behind are solid (no text showing through), a shade darker; only the next one shows its content */
-.sw-card:nth-of-type(2) { opacity: 1; background: #1f252b; }
-.sw-card:nth-of-type(3) { opacity: 1; background: #1b2025; }
-.sw-card:nth-of-type(n + 3) > * { visibility: hidden; }
-.sw-deck { height: 300px; }
+.sw-stamp { position: absolute; top: 64px; padding: 4px 12px; border-radius: 10px; font-style: normal; font-size: 18px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
+.sw-stamp.add { left: 18px; color: #3ddc97; box-shadow: inset 0 0 0 2.5px #3ddc97; opacity: var(--add, 0); transform: rotate(-12deg); }
+.sw-stamp.skip { right: 18px; color: #ff8080; box-shadow: inset 0 0 0 2.5px #ff8080; opacity: var(--skip, 0); transform: rotate(12deg); }
+.sw-endc { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.sw-endc b { font-size: 19px; font-weight: 800; }
+.sw-endc span { color: var(--muted); font-size: 14px; }
+@media (max-width: 420px) { .sw-deck { height: 450px; } }
+/* boosted: the price in the same foil as the Parlay Boost's +%, the old one struck; the boost strip and its timer */
+.bs-foil { background: linear-gradient(100deg, #ffd1ee 0%, #c9b6ff 45%, #a6e8ff 80%, #e9fbff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bs-lo.boosted small { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.sw-boost { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; align-items: center; row-gap: 8px; column-gap: 10px; }
+.sw-boost[hidden] { display: none; }
+.sw-boost .wp-boost { margin: 0; grid-column: 1; }
+.sw-left { grid-column: 3; color: var(--text); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sw-bar { grid-column: 1 / -1; display: block; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.sw-bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #c9b6ff, #a6e8ff); transform-origin: left; }
+.sw-card.hurry .sw-left { color: #ff8a8a; }
+.sw-card.hurry .sw-bar > i { background: #ef5d5e; }
+.sw-card.expired .sw-boost { opacity: .5; }
+.sw-price { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.sw-price s { color: var(--muted); font-size: 12px; font-weight: 700; }
+.sw-card.boosted .sw-price { height: auto; min-height: 48px; padding: 4px 12px; }
+.sw-card.boosted .sw-price b { font-size: 18px; }
+/* board headings: the short label on phones; spread and total are buttons the width of their column (buy points) */
+.sb-g2c .hd-s { display: none; }
+.sb-g2c > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.sb-g2c.sb-buy2 { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: center; width: 100%; height: 26px; padding: 0 6px; gap: 3px; border-radius: 8px; font-family: inherit; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+button.sb-g2c.sb-buy2 svg { flex: none; width: 12px; height: 12px; }
+button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
+/* team names: one line, … when long */
+.sb-g2t .sb-tn { overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-g2t .sb-tn .nm-l, .sb-g2t .sb-tn .nm-s { overflow: hidden; text-overflow: ellipsis; }
+@container g2 (max-width: 560px) {
+  .sb-g2c .hd-l { display: none; }
+  .sb-g2c .hd-s { display: inline; }
+  .sb-g2c { font-size: 11px; }
+  /* a thumb-sized pill on phones: grey, like the price chips, so it reads as something to tap */
+  button.sb-g2c.sb-buy2 { height: 30px; padding: 0 3px; gap: 2px; background: #22282e; color: var(--text-2); font-size: 11px; }
+  button.sb-g2c.sb-buy2 svg { margin-right: -1px; }
+  button.sb-g2c.sb-buy2 svg { width: 11px; height: 11px; }
+  .sb-g2t { height: 48px; min-height: 0; align-self: center; }
+}
+@media (hover: none) { button.sb-g2c.sb-buy2:hover { background: #22282e; color: var(--text-2); } }
+/* the boost and its timer sit on the pick they boost */
+.sw-card .sw-boost { margin-top: auto; }
+.sw-card .sw-boost:not([hidden]) + .sw-pick { margin-top: 12px; }

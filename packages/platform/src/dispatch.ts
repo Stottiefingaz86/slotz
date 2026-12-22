@@ -130,7 +130,9 @@ const lobby: Record<string, Handler> = {
   sportsEvent: (p, a) => p.sportsEvent(String(a.id ?? '')),
   // sports bets on the real wallet: sports test accounts only (the PIN-gated demo), signed in
   sportsAccess: (p, a) => (a.playerId ? p.sportsAccess(HOUSE, String(a.playerId)) : Promise.resolve({ real: false })),
-  sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number }[]) : [] }),
+  sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number; offer?: string }[]) : [] }),
+  sportsOffer: (p, a) => p.sportsOffer(HOUSE, String(a.playerId), { fid: String(a.fid ?? ''), mid: String(a.mid ?? ''), side: String(a.side ?? ''), currency: a.currency ? String(a.currency) : undefined }),
+  sportsOfferAccept: (p, a) => p.sportsOfferAccept(HOUSE, String(a.playerId), String(a.id ?? '')),
   sportsMyBets: (p, a) => p.sportsMyBets(HOUSE, String(a.playerId)),
   sportsMyLimits: (p, a) => p.sportsMyLimits(HOUSE, String(a.playerId), a.currency ? String(a.currency) : 'USDT'),
   sportsSgp: (p, a) => p.sportsSgp({ legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string }[]) : [] }),
@@ -609,7 +611,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'chatShareBet', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
+const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'chatShareBet', 'sportsOffer', 'sportsOfferAccept', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

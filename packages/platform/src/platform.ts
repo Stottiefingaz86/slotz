@@ -111,7 +111,7 @@ import {
 import { InternalWallet, type Wallet, type WalletCall } from './wallet.js';
 import type { CrashState } from './types.js';
 import { SimFeed, LEAGUES as SPORT_LEAGUES, SPORTS as SPORT_LIST, settlePick, type FeedFixture, type FeedMarket } from './sportsSim.js';
-import { cashValueOf, legsDec, parlayDecOf, type SgpFactors } from './sportsPricing.js';
+import { cashValueOf, decOf, legsDec, parlayDecOf, type SgpFactors } from './sportsPricing.js';
 
 export interface PlatformDeps {
   store: Store;
@@ -3116,6 +3116,10 @@ export class Platform {
       minStakeUsd: s.minStakeUsd ?? casinoMin,
       maxStakeUsd: s.maxStakeUsd ?? casinoMax,
       stakesSet: s.minStakeUsd !== undefined || s.maxStakeUsd !== undefined,
+      /** More picks: how much a boost adds to the winnings (0.15 = +15%), how long it's offered, and the most staked on one */
+      offerBoost: s.offerBoost ?? 0.15,
+      offerSecs: s.offerSecs ?? 20,
+      offerMaxStakeUsd: s.offerMaxStakeUsd ?? 50,
       casinoMin,
       casinoMax,
     };
@@ -3143,6 +3147,39 @@ export class Platform {
     await this.store.put('settings', { ...cur, sports: next, id: 'global' });
     await this.audit(actor, 'sports.rules', 'settings', next);
     return this.sportsRules();
+  }
+  /**
+   * More picks boosts: a related pick offered at a boosted price for a few seconds, one chance to take it. The offer is
+   * made and timed here; once accepted it's held for 15 minutes for the bet, and used up by it
+   */
+  private offers = new Map<string, { id: string; pid: string; fid: string; mid: string; side: string; was: number; price: number; expiresAt: number; acceptedAt?: number; until?: number; used?: boolean }>();
+  async sportsOffer(operatorId: string, externalId: string, a: { fid?: string; mid?: string; side?: string; currency?: string }) {
+    const pid = `${operatorId}:${externalId}`;
+    const p = await this.player(pid);
+    if (!p.email) throw new PlatformError('UNAUTHORIZED', 'Sign in for boosts');
+    if (!(await this.sportsMayBet(p)) || (await this.sportsLimitsOf(p)).limited || p.sportsLimits) return { offer: null };
+    const fid = String(a.fid ?? ''), mid = String(a.mid ?? ''), side = String(a.side ?? '');
+    const hit = this.sportsOutcome(fid, mid, side);
+    if (!hit?.f || !hit.m || !hit.o || hit.m.suspended || hit.f.status === 'final') return { offer: null };
+    const r = await this.sportsRules();
+    const d = decOf(hit.o.price);
+    const bd = 1 + (d - 1) * (1 + r.offerBoost);
+    const price = bd >= 2 ? Math.round((bd - 1) * 100) : Math.round(-100 / (bd - 1));
+    const now = this.now();
+    for (const [k, v] of this.offers) if (now - v.expiresAt > 30 * 60_000) this.offers.delete(k);
+    const id = 'of_' + randomHex(8);
+    const expiresAt = now + r.offerSecs * 1000;
+    this.offers.set(id, { id, pid, fid, mid, side, was: hit.o.price, price, expiresAt });
+    const fx = (await this.settings()).fxToUsd[String(a.currency ?? 'USDT')] ?? 1;
+    return { offer: { id, price, was: hit.o.price, boost: r.offerBoost, expiresAt, secs: r.offerSecs, maxStake: Math.floor((r.offerMaxStakeUsd / fx) * 100) / 100 } };
+  }
+  async sportsOfferAccept(operatorId: string, externalId: string, id: string) {
+    const o = this.offers.get(String(id));
+    if (!o || o.pid !== `${operatorId}:${externalId}`) throw new PlatformError('NOT_FOUND', 'That boost has gone');
+    // a second of grace for the trip from the page
+    if (!o.acceptedAt && this.now() > o.expiresAt + 1500) throw new PlatformError('BAD_REQUEST', 'Too late: that boost has gone');
+    if (!o.acceptedAt) this.offers.set(o.id, { ...o, acceptedAt: this.now(), until: this.now() + 15 * 60_000 });
+    return { ok: true as const, price: o.price, until: this.offers.get(o.id)!.until };
   }
   /** what one player may do on the sportsbook: the house rules narrowed by their own limits (amounts in USD) */
   async sportsLimitsOf(p: Player) {
@@ -3266,7 +3303,7 @@ export class Platform {
    * Place a sports bet: every leg is priced again from the feed now. A price that moved is taken or refused by the
    * player's setting (accept: never, higher, any); refused, nothing is placed and the new prices come back.
    */
-  async sportsPlace(operatorId: string, externalId: string, a: { currency?: string; stake?: number; accept?: string; legs?: { fid?: string; mid?: string; side?: string; price?: number }[] }) {
+  async sportsPlace(operatorId: string, externalId: string, a: { currency?: string; stake?: number; accept?: string; legs?: { fid?: string; mid?: string; side?: string; price?: number; offer?: string }[] }) {
     const op = await this.operator(operatorId);
     if (op.status !== 'active') throw new PlatformError('OPERATOR_SUSPENDED');
     const pid = `${operatorId}:${externalId}`;
@@ -3295,6 +3332,7 @@ export class Platform {
     const changed: { fid: string; mid: string; side: string; price: number }[] = [];
     const gone: { fid: string; mid: string; side: string; why: 'gone' | 'final' | 'offer' | 'paused' }[] = [];
     const seen = new Set<string>();
+    const offerLegs: string[] = [];
     for (const r of raw) {
       const fid = String(r.fid ?? ''), mid = String(r.mid ?? ''), side = String(r.side ?? '');
       const hit = this.sportsOutcome(fid, mid, side);
@@ -3321,9 +3359,14 @@ export class Platform {
       if (seen.has(`${fid}|${mid}`)) throw new PlatformError('BAD_REQUEST', 'Two picks from one market can’t go in the same bet');
       seen.add(`${fid}|${mid}`);
       const asked = Number(r.price);
-      if (o.price !== asked && !(accept === 'any' || (accept === 'higher' && o.price > asked))) changed.push({ fid, mid, side, price: o.price });
+      // a More picks boost the player accepted: its boosted price, held for them (checked here, never taken from the page)
+      const off = r.offer ? this.offers.get(String(r.offer)) : undefined;
+      const boosted = !!(off && off.pid === pid && off.acceptedAt && !off.used && this.now() <= (off.until ?? 0) && off.fid === fid && off.mid === mid && off.side === side);
+      if (r.offer && !boosted) throw new PlatformError('BAD_REQUEST', 'That boost has gone. Take the pick off and add it again at its normal price');
+      if (boosted) offerLegs.push(off!.id);
+      else if (o.price !== asked && !(accept === 'any' || (accept === 'higher' && o.price > asked))) changed.push({ fid, mid, side, price: o.price });
       const lg = SPORT_LEAGUES.find((l) => l.id === f.league);
-      legs.push({ fid, mid, side, line: o.line, price: o.price, label: o.label, market: m.name, match: hit.fu ? `${hit.fu.leagueName} ${hit.fu.name}` : `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start, ...(o.ref ? { ref: o.ref } : {}) });
+      legs.push({ fid, mid, side, line: o.line, price: boosted ? off!.price : o.price, label: o.label, market: m.name, match: hit.fu ? `${hit.fu.leagueName} ${hit.fu.name}` : `${f.away.name} ${f.sport === 'soccer' ? 'v' : '@'} ${f.home.name}`, sport: lg?.sport ?? f.sport, start: f.start, ...(o.ref ? { ref: o.ref } : {}) });
     }
     if (gone.length) return { placed: false as const, changed, gone };
     if (changed.length) return { placed: false as const, changed };
@@ -3331,6 +3374,12 @@ export class Platform {
     const sgp = await this.sportsSgpOf(legs);
     const { dec, boost } = parlayDecOf(legs, sgp);
     // the most one bet can pay (set in Sports → Performance)
+    // a boosted pick: the stake is capped, and the boost is used up by this bet
+    if (offerLegs.length) {
+      const capUsd = (await this.sportsRules()).offerMaxStakeUsd;
+      if (stakeUsd / MICRO > capUsd * 1.0001) throw new PlatformError('LIMIT_EXCEEDED', `The most you can stake on a boosted pick is ${(Math.floor((capUsd / fx) * 100) / 100).toLocaleString('en-US')} ${currency}`);
+      for (const id of offerLegs) this.offers.set(id, { ...this.offers.get(id)!, used: true });
+    }
     const { maxPayoutUsd } = lim;
     if ((stakeUsd / MICRO) * dec > maxPayoutUsd) {
       const most = Math.floor((maxPayoutUsd / dec / fx) * 100) / 100;

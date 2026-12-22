@@ -246,7 +246,7 @@ const futureById = (id: string) => (board?.futures ?? []).find((f) => f.id === i
 const open = (f: FeedFixture) => f.status !== 'final';
 
 // ------------------------------------------------------------------ the betslip
-export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean; /** the book won't take it any more: why (the slip marks it to remove) */ gone?: 'gone' | 'final' | 'offer' | 'paused' };
+export type Pick = { key: string; fid: string; mid: string; side: string; line?: number; price: number; was?: number; label: string; market: string; match: string; sport: string; start: number; suspended?: boolean; /** the book won't take it any more: why (the slip marks it to remove) */ gone?: 'gone' | 'final' | 'offer' | 'paused'; /** a More picks boost: the offer that holds the boosted price, and the price it boosted */ offer?: string; boostWas?: number };
 /** betslip settings, kept on this device: how price changes are taken, and the quick stake amounts */
 type OddsMode = 'never' | 'higher' | 'any';
 let sbSet = keep.get<{ odds: OddsMode; quick: number[] }>('set', { odds: 'higher', quick: [5, 10, 25, 50] });
@@ -330,7 +330,7 @@ function repriceSlip() {
       p.suspended = susp;
       changed = true;
     }
-    if (o && (o.price !== p.price || o.line !== p.line)) {
+    if (o && !p.offer && (o.price !== p.price || o.line !== p.line)) {
       const lineMoved = o.line !== p.line;
       p.was = p.was ?? p.price;
       p.price = o.price;
@@ -711,7 +711,7 @@ function paintSlip(focus?: string) {
       const GONE: Record<string, string> = { gone: p.start ? 'Game no longer available' : 'Market closed', final: 'Game finished', offer: 'Price no longer offered', paused: 'Paused: try again shortly' };
       return `<li class="bs-l${p.key === freshKey ? ' new' : ''}${p.suspended ? ' off' : ''}${p.gone && p.gone !== 'paused' ? ' gone' : ''}"><span class="bs-dot" aria-hidden="true">${c.svg('check')}</span>
         <button type="button" class="bs-lb" data-bs-ev="${c.esc(p.fid)}"><b>${c.esc(p.label)}${c.esc(ln)}</b><span>${live}${c.esc(p.market)} · ${c.esc(p.match)}</span>${p.gone ? `<span class="bs-warn${p.gone !== 'paused' ? ' bad' : ''}">${c.esc(GONE[p.gone]!)}</span>` : p.suspended ? '<span class="bs-warn">Paused while the price updates</span>' : ''}</button>
-        <span class="bs-lo${drift ? ' drift' : ''}"><b>${odds(p.price)}</b><small>${drift ? `<s>${odds(p.was!)}</s>` : `${dec(p.price).toFixed(2)}x`}</small></span>
+        ${p.offer ? `<span class="bs-lo boosted"><b class="bs-foil">${odds(p.price)}</b><small><s>${odds(p.boostWas ?? p.price)}</s> Boosted</small></span>` : `<span class="bs-lo${drift ? ' drift' : ''}"><b>${odds(p.price)}</b><small>${drift ? `<s>${odds(p.was!)}</s>` : `${dec(p.price).toFixed(2)}x`}</small></span>`}
         <button type="button" class="bs-x" data-bs-x="${c.esc(p.key)}" aria-label="Remove ${c.esc(p.label)}">${c.svg('close')}</button></li>`;
   };
   const sgpOn = !groupsOf(slip).some((g) => g.length > 1 && (!!futureById(g[0]!.fid) || g[0]!.mid === 'boost'));
@@ -1039,7 +1039,16 @@ function gameCard(f: FeedFixture, showLeague = true) {
   const head = `<header class="sb-g2h">${showLeague && lg ? `<button type="button" class="sb-lg sb-lglink" data-view="sports/${f.sport}/${lg.id}">${lgMark(lg, f.sport)}${c.esc(lg.short)}</button>` : ''}<span class="sb-g2s">${statusLine(f)}</span>${featIcons(f)}<button type="button" class="sb-sgp" data-view="sports/event/${c.esc(f.id)}">More markets${c.svg('chev', 'ic')}</button></header>`;
   const SHORT: Record<string, string> = { 'Puck line': 'Puck line', 'Run line': 'Run line', 'Map handicap': 'Handicap', 'Total runs': 'Total', 'Total maps': 'Maps', 'Fight winner': 'Winner', 'Match winner': 'Winner', Moneyline: 'Moneyline', Spread: 'Spread', Total: 'Total' };
   const canBuy = (m: FeedMarket) => (m.id === 'spread' || m.id === 'total') && f.status !== 'final' && f.sport !== 'esports' && f.sport !== 'mma' && !(f.sport === 'cricket' && m.id === 'spread');
-  const ch = (m: FeedMarket | undefined, label?: string) => (m ? `<span class="sb-g2c">${c.esc(label ?? SHORT[m.name] ?? m.name)}${canBuy(m) ? `<button type="button" class="sb-buy2" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines" data-tip="Buy points">${UPDOWN}</button>` : ''}</span>` : '<span></span>');
+  // phones get the short heading (ML, Total); spread and total headings are one button for their other lines, the whole width of the column
+  const TINY: Record<string, string> = { Moneyline: 'ML', 'Total points': 'Total', 'Total goals': 'Goals', 'Total runs': 'Total', 'Puck line': 'Puck', 'Run line': 'Runs', Handicap: 'Hcp', Winner: 'Win' };
+  const ch = (m: FeedMarket | undefined, label?: string) => {
+    if (!m) return '<span></span>';
+    const full = label ?? SHORT[m.name] ?? m.name;
+    const txt = `<span class="hd-l">${c.esc(full)}</span><span class="hd-s">${c.esc(TINY[full] ?? full)}</span>`;
+    return canBuy(m)
+      ? `<button type="button" class="sb-g2c sb-buy2" data-sb-alt="${c.esc(f.id)}|${m.id}" aria-label="More ${c.esc(m.name.toLowerCase())} lines" data-tip="Buy points">${txt}${UPDOWN}</button>`
+      : `<span class="sb-g2c">${txt}</span>`;
+  };
   const cell = (m: FeedMarket | undefined, o: FeedOutcome | undefined, col: string, extra = '') => `<div class="sb-g2x" data-col="${col}"${extra}>${chip(f, m, o)}</div>`;
   const team = (side: 'home' | 'away') => {
     const t = f[side];
@@ -2282,7 +2291,7 @@ async function placeReal(btn: HTMLElement) {
   try {
     for (const r of reqs) {
       const out = await c.call<{ placed: true; bet: Bet } | { placed: false; changed: { fid: string; mid: string; side: string; price: number }[]; gone?: { fid: string; mid: string; side: string; why: NonNullable<Pick['gone']> }[] }>('sportsPlace', {
-        currency: c.currency?.() ?? 'USDT', stake: r.stake, accept: sbSet.odds, legs: r.legs.map((l) => ({ fid: l.fid, mid: l.mid, side: l.side, price: l.price })),
+        currency: c.currency?.() ?? 'USDT', stake: r.stake, accept: sbSet.odds, legs: r.legs.map((l) => ({ fid: l.fid, mid: l.mid, side: l.side, price: l.price, ...(l.offer ? { offer: l.offer } : {}) })),
       });
       if (!out.placed && out.gone?.length) {
         // picks the book won't take: marked in the slip, so the player sees which to remove
@@ -2838,7 +2847,7 @@ function relatedPicks(src: { fid: string; mid: string }[]): Swipe[] {
   }
   return out.slice(0, 14);
 }
-function swipeCard(w: Swipe, i: number) {
+function swipeCard(w: Swipe, i: number, n: number) {
   const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
   const m = f?.markets.find((x) => x.id === w.mid);
   const o = m?.outcomes.find((x) => x.id === w.oid);
@@ -2846,11 +2855,15 @@ function swipeCard(w: Swipe, i: number) {
   const lg = leagueOf(f.league);
   const [a, b] = f.sport === 'soccer' || f.sport === 'mma' || f.sport === 'esports' ? [f.home, f.away] : [f.away, f.home];
   const ln = o.line === undefined || /^(ml|1x2|btts)$/.test(m.id) || o.label.includes(String(o.line)) ? '' : ` ${/total/.test(m.id) ? '' : o.line > 0 ? '+' : ''}${o.line}`;
-  return `<article class="sw-card" data-sw="${i}" style="--i:${i}">
-    <header class="sw-top">${lg ? `${lgMark(lg, f.sport)}<span>${c.esc(lg.short)}</span>` : ''}<em>${c.esc(w.why)}</em></header>
+  // our ticket card (dark, foil on hover): the whole thing is in the card, buttons included
+  return `<article class="sw-card sb-lit" data-sw="${i}" style="--i:${i}">
+    <header class="sw-hd"><b>More picks</b><span>${i + 1} of ${n}</span><button type="button" class="sw-x" data-sw-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></header>
+    <div class="sw-top">${lg ? `${lgMark(lg, f.sport)}<span>${c.esc(lg.short)}</span>` : ''}<em>${c.esc(w.why)}</em></div>
     <div class="sw-teams">${badge(a)}<span class="sw-vs">${f.status === 'live' ? `<i class="sb-ldot"></i>${c.esc(f.clock ?? 'Live')}` : c.esc(when(f.start))}</span>${badge(b)}</div>
     <b class="sw-match">${c.esc(title(f))}</b>
-    <div class="sw-pick"><small>${c.esc(m.name)}</small><b>${c.esc(o.label + ln)}</b><span class="sw-price">${odds(o.price)}</span></div>
+    <div class="sw-boost" data-sw-boost hidden><span class="wp-boost">${parlayIcon()}<span>Odds boost</span><em data-sw-pct></em></span><span class="sw-left" data-sw-left></span><i class="sw-bar"><i data-sw-bar></i></i></div>
+    <div class="sw-pick"><small>${c.esc(m.name)}</small><b>${c.esc(o.label + ln)}</b><span class="sw-price" data-sw-price><b>${odds(o.price)}</b></span></div>
+    <div class="sw-btns"><button type="button" class="sw-no" data-sw-no><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Skip</button><button type="button" class="sw-yes" data-sw-yes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Add to slip</button></div>
     <i class="sw-stamp add" aria-hidden="true">Add</i><i class="sw-stamp skip" aria-hidden="true">Skip</i>
   </article>`;
 }
@@ -2859,26 +2872,75 @@ function openSwipe(src: { fid: string; mid: string }[]) {
   const deck = relatedPicks(src);
   if (!deck.length || !c.modal) return false;
   let at = 0, added = 0;
-  const { panel, close } = c.modal(`<div class="sw">
-      <header class="sw-h"><b>More picks</b><span>Bets that go with yours. Swipe right to add, left to skip.</span></header>
-      <div class="sw-deck" data-sw-deck>${deck.map(swipeCard).join('')}<div class="sw-end" data-sw-end><b>That’s every pick for now</b><span data-sw-sum></span><button type="button" class="lo-go" data-sw-slip>Open bet slip</button></div></div>
-      <div class="sw-btns"><button type="button" class="sw-no" data-sw-no aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><span class="sw-n" data-sw-n></span><button type="button" class="sw-yes" data-sw-yes aria-label="Add to bet slip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
-    </div>`, { onClose: () => document.removeEventListener('keydown', key) });
-  panel.classList.add('sw-panel');
+  // each card's boost: asked for when it comes to the top, 20 seconds to take it, one chance
+  type Off = { id: string; price: number; was: number; boost: number; expiresAt: number; secs: number; maxStake?: number };
+  const offs = new Map<number, Off | null>();
+  let raf = 0;
+  const local = !realMode();
+  const { panel, close } = c.modal(`<div class="sw-deck" data-sw-deck>${deck.map((w, i) => swipeCard(w, i, deck.length)).join('')}
+      <article class="sw-card sw-end sb-lit" data-sw-end><header class="sw-hd"><b>More picks</b><button type="button" class="sw-x" data-sw-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></header>
+        <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
+        <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div></article></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
+  // the ticket pop-up's frame: no panel of its own, just the card
+  panel.classList.add('wpm-panel', 'sw-panel');
   const cards = () => [...panel.querySelectorAll<HTMLElement>('.sw-card')];
   const top = () => cards().find((x) => Number(x.dataset.sw) === at && !x.dataset.gone);
   const count = () => {
-    const n = panel.querySelector<HTMLElement>('[data-sw-n]')!;
-    n.textContent = at < deck.length ? `${at + 1} of ${deck.length}` : '';
-    const end = at >= deck.length;
-    panel.querySelector<HTMLElement>('[data-sw-end]')!.classList.toggle('on', end);
-    panel.querySelector<HTMLElement>('.sw-btns')!.classList.toggle('done', end);
-    panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} added to your bet slip` : 'Nothing added';
+    panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} added to your bet slip` : 'Nothing added this time';
+    void offerFor(at);
+  };
+  // the top card's boost: from the server (real money), or worked out here on the preview's play balance
+  const offerFor = async (i: number) => {
+    if (i >= deck.length || offs.has(i)) return;
+    offs.set(i, null);
+    const w = deck[i]!;
+    const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
+    const o = f?.markets.find((x) => x.id === w.mid)?.outcomes.find((x) => x.id === w.oid);
+    if (!f || !o) return;
+    let off: Off | null = null;
+    if (local) {
+      const d = 1 + (dec(o.price) - 1) * 1.15;
+      off = { id: 'local', price: d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1)), was: o.price, boost: 0.15, expiresAt: Date.now() + 20_000, secs: 20 };
+    } else {
+      try {
+        off = (await c.call<{ offer: Off | null }>('sportsOffer', { fid: w.fid, mid: w.mid, side: w.oid.split(':')[1], currency: c.currency?.() ?? 'USDT' })).offer;
+        // the server's clock: count down from now on this page, the same 20 seconds
+        if (off) off.expiresAt = Date.now() + off.secs * 1000 - 400;
+      } catch {
+        off = null;
+      }
+    }
+    if (!off || i !== at) return;
+    offs.set(i, off);
+    const el = top();
+    if (!el) return;
+    el.querySelector<HTMLElement>('[data-sw-boost]')!.hidden = false;
+    el.querySelector<HTMLElement>('[data-sw-pct]')!.textContent = `+${Math.round(off.boost * 100)}%`;
+    el.querySelector<HTMLElement>('[data-sw-price]')!.innerHTML = `<s>${odds(off.was)}</s><b class="bs-foil">${odds(off.price)}</b>`;
+    el.classList.add('boosted');
+    cancelAnimationFrame(raf);
+    const frame = () => {
+      const left = off!.expiresAt - Date.now();
+      const bar = el.querySelector<HTMLElement>('[data-sw-bar]'), txt = el.querySelector<HTMLElement>('[data-sw-left]');
+      if (!bar || !txt || !el.isConnected || i !== at) return;
+      bar.style.transform = `scaleX(${Math.max(0, left / (off!.secs * 1000))})`;
+      txt.textContent = left > 0 ? `${Math.ceil(left / 1000)}s` : 'Gone';
+      el.classList.toggle('hurry', left < 5000);
+      // one chance: when the time's up the boost goes with the card
+      if (left <= 0) {
+        el.classList.add('expired');
+        setTimeout(() => i === at && decide(false), 650);
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
   };
   // decide the top card: fly it off that way, and add it if it went right
   const decide = (yes: boolean) => {
     const el = top();
     if (!el) return;
+    cancelAnimationFrame(raf);
     el.dataset.gone = '1';
     el.style.transition = 'transform 280ms cubic-bezier(.2,.7,.3,1), opacity 280ms';
     el.style.transform = `translateX(${yes ? 130 : -130}%) rotate(${yes ? 18 : -18}deg)`;
@@ -2888,10 +2950,26 @@ function openSwipe(src: { fid: string; mid: string }[]) {
       const f = events.get(w.fid)?.fixture ?? fixtureNow(w.fid);
       const m = f?.markets.find((x) => x.id === w.mid);
       const o = m?.outcomes.find((x) => x.id === w.oid);
+      const off = offs.get(at);
       if (f && m && o && !inSlip(pickKey(f.id, o.id))) {
-        // the price flies from the card into the slip, like any pick
-        pickFrom = { r: el.querySelector('.sw-price')!.getBoundingClientRect(), text: odds(o.price) };
-        togglePick(f, m, o);
+        const pr = el.querySelector('.sw-price')!.getBoundingClientRect();
+        const put = (boost?: Off) => {
+          // the price flies from the card into the slip, like any pick; a boosted one keeps its boosted price
+          pickFrom = { r: pr, text: odds(boost?.price ?? o.price) };
+          togglePick(f, m, o);
+          const sp = slip.find((x) => x.key === pickKey(f.id, o.id));
+          if (sp && boost) {
+            sp.offer = boost.id;
+            sp.boostWas = boost.was;
+            sp.price = boost.price;
+            saveSlip();
+            paintSlip();
+          }
+        };
+        if (off && off.expiresAt > Date.now()) {
+          if (off.id === 'local') put(off);
+          else void c.call('sportsOfferAccept', { id: off.id }).then(() => put(off), (e: unknown) => (c.toast(e instanceof Error ? e.message : 'That boost has gone', 'info'), put()));
+        } else put();
         added++;
       }
     }
@@ -2903,7 +2981,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
   let drag: { id: number; x: number; el: HTMLElement } | null = null;
   panel.addEventListener('pointerdown', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('.sw-card');
-    if (!el || el !== top()) return;
+    if (!el || el !== top() || (e.target as HTMLElement).closest('button')) return;
     drag = { id: e.pointerId, x: e.clientX, el };
     el.setPointerCapture(e.pointerId);
     el.style.transition = 'none';
@@ -2929,6 +3007,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
   panel.addEventListener('pointercancel', up);
   panel.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    if (t.closest('[data-sw-close]')) return close();
     if (t.closest('[data-sw-yes]')) decide(true);
     else if (t.closest('[data-sw-no]')) decide(false);
     else if (t.closest('[data-sw-slip]')) {
