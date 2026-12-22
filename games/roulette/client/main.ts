@@ -811,7 +811,11 @@ function wire() {
     highlight(k);
     showGhost(k);
   });
+  // a touch places its chip when the finger lifts; the browser then sends a click for the same tap
+  // (on iPhone not marked as touch), which must not place it again
+  let touchAt = 0;
   addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') touchAt = performance.now();
     if (aim && aim.id === e.pointerId) endAim(!st.busy && !!aim.key);
   });
   addEventListener('pointercancel', (e) => {
@@ -823,7 +827,7 @@ function wire() {
     $('[data-ghost]').hidden = true;
   });
   wrap.addEventListener('click', (e) => {
-    if (!onBoard(e) || (e as PointerEvent).pointerType === 'touch' || aim) return;
+    if (!onBoard(e) || (e as PointerEvent).pointerType === 'touch' || aim || performance.now() - touchAt < 800) return;
     const k = boardPoint(e);
     if (k) place(k);
   });
