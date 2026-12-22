@@ -8418,6 +8418,8 @@ export class Platform {
     s.blackjack = { roundId: round.id, nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, shoe, pp, t21, game: g, debits: 0, ...(free ? { free } : {}) };
     await this.store.put('sessions', s);
     if (g.phase === 'done') balance = await this.bjSettle(s);
+    // a free bet hand never buys insurance: it's declined for them, so the hand is only ever hit or stand
+    if (free && g.phase === 'insurance') return this.bjAct(token, 'noInsurance');
     return this.bjView(s.blackjack, { balance });
   }
 
