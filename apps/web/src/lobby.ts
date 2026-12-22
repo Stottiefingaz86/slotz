@@ -4709,7 +4709,7 @@ function watchRounds(ov: HTMLElement, gameId: string, real: boolean, sess: Sess,
     const { b } = held.reduce((m, x) => (x.b.win > m.b.win ? x : m));
     held.length = 0;
     idleSince = 0;
-    toast(`${b.payoutX.toFixed(2)}× on ${b.game} · ${amt(b.win, b.currency)}`, 'ok', { title: 'Big win!', ms: 9000, action: { label: 'Share to chat', run: () => shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) }) } });
+    toast(`${b.payoutX.toFixed(2)}× on ${b.game} · ${amt(b.win, b.currency)}`, 'ok', { title: 'Big win!', ms: 9000, action: { label: 'Share to chat', run: () => void shareWin({ id: b.id, gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) }) } });
   };
   const watch = setInterval(() => {
     release();
@@ -7160,7 +7160,7 @@ async function boot() {
     const sh = t.closest<HTMLElement>('[data-share]');
     if (sh) {
       const b = acct.bets?.find((x) => x.id === sh.dataset.share);
-      if (b) shareWin({ gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) });
+      if (b) void shareWin({ id: b.id, gameId: b.gameId, x: b.payoutX, win: amt(b.win, b.currency), bet: amt(b.stake, b.currency) });
       return;
     }
     if (t.closest('[data-logout]')) return logout();

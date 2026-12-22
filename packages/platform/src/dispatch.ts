@@ -91,6 +91,8 @@ const lobby: Record<string, Handler> = {
   raffleSeen: (p, a) => p.raffleSeen(HOUSE, String(a.playerId), Number(a.upTo ?? 0)),
   chatPost: (p, a) => p.chatPost(HOUSE, String(a.playerId), a.currency ?? 'USDT', String(a.text ?? ''), String(a.room ?? 'en')),
   chatShareBet: (p, a) => p.chatShareBet(HOUSE, String(a.playerId), String(a.id ?? ''), String(a.room ?? 'en')),
+  chatShareWin: (p, a) => p.chatShareWin(HOUSE, String(a.playerId), String(a.id ?? ''), String(a.room ?? 'en')),
+  chatShareLevel: (p, a) => p.chatShareLevel(HOUSE, String(a.playerId), String(a.room ?? 'en')),
   chatFeed: (p, a) => p.chatFeed(HOUSE, String(a.room ?? 'en'), Number(a.since ?? 0), String(a.viewer ?? ''), a.playerId ? String(a.playerId) : ''),
   chatOnline: (p) => p.chatOnline(HOUSE),
   chatReport: (p, a) => p.chatReport(HOUSE, String(a.playerId), String(a.about ?? ''), String(a.text ?? ''), String(a.why ?? '')),
@@ -133,6 +135,7 @@ const lobby: Record<string, Handler> = {
   sportsPlace: (p, a) => p.sportsPlace(HOUSE, String(a.playerId), { currency: a.currency ? String(a.currency) : undefined, stake: Number(a.stake), accept: String(a.accept ?? ''), legs: Array.isArray(a.legs) ? (a.legs as { fid?: string; mid?: string; side?: string; price?: number; offer?: string }[]) : [] }),
   betStack: (p, a) => p.betStack(HOUSE, String(a.playerId), { stars: Array.isArray(a.stars) ? (a.stars as string[]) : [], seen: Array.isArray(a.seen) ? (a.seen as string[]) : [] }),
   betStackPass: (p, a) => p.betStackPass(HOUSE, String(a.playerId), String(a.id ?? '')),
+  betStackDone: (p, a) => p.betStackDone(HOUSE, String(a.playerId)),
   betStackClaim: (p, a) => p.betStackClaim(HOUSE, String(a.playerId), String(a.id ?? '')),
   sportsOffer: (p, a) => p.sportsOffer(HOUSE, String(a.playerId), { fid: String(a.fid ?? ''), mid: String(a.mid ?? ''), side: String(a.side ?? ''), currency: a.currency ? String(a.currency) : undefined }),
   sportsOfferAccept: (p, a) => p.sportsOfferAccept(HOUSE, String(a.playerId), String(a.id ?? '')),
@@ -616,7 +619,7 @@ function safePlayer(p: Player): Player {
 }
 
 /** lobby calls that move money or change an account: only for a signed-in account, never a bare player id */
-const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'chatShareBet', 'sportsOffer', 'sportsOfferAccept', 'betStackClaim', 'betStackPass', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
+const ACCOUNT_ONLY = new Set(['sportsPlace', 'sportsMyBets', 'sportsMyLimits', 'chatShareBet', 'chatShareWin', 'chatShareLevel', 'sportsOffer', 'sportsOfferAccept', 'betStackClaim', 'betStackPass', 'betStackDone', 'sportsCashout', 'myCashRequest', 'requestCash', 'myMailPrefs', 'setMailPrefs', 'mySurvey', 'laterSurvey', 'answerSurvey', 'checkIn', 'myPhone', 'setMyPhone', 'verifyMyPhone', 'resendPhoneCode', 'setMySmsTfa', 'myLimits', 'setMyLimits', 'chatPost', 'chatReport', 'security', 'securityAlertsSeen', 'revokeSession', 'signOutOthers', 'changePassword', 'passkeyOptions', 'passkeyAdd', 'passkeyRemove', 'claim', 'rainClaim', 'rainJoin', 'chatSpend', 'testDeposit', 'deposit', 'payments', 'withdraw', 'cancelWithdrawal', 'acceptTerms', 'redeemPack', 'sellPack', 'claimMission', 'tournamentJoin', 'tournamentRebuy', 'tournamentLaunch', 'logout', 'tfa', 'useReferral', 'referralInvite', 'feedbackSurvey', 'myBreak', 'takeBreak', 'breakUnlockCode', 'breakUnlock', 'findPlayers', 'redeemCode', 'sendTip', 'chatRain', 'raffleFree', 'raffleSeen']);
 /**
  * On the server, who a lobby call is for comes from the player's session key, never from the page: a signed-in call is
  * pinned to its own account whatever playerId it sends; without a key, account players are refused, and guests

@@ -233,6 +233,8 @@ const coinTags = (tags: readonly string[]) => {
 };
 
 /** Originals where a free bet works: one bet settles the round */
+/** Bet Stacks: an hour after finishing a stack, the next one is ready */
+export const STACK_COOLDOWN_MS = 3_600_000;
 export const FREE_BET_MECHANICS = ['plinko', 'wheel', 'dice', 'roulette', 'scratch', 'crash', 'chicken', 'coinflip', 'blackjack'];
 export const JOBS = ['retry', 'recovery', 'reconcile', 'verify', 'webhooks', 'events', 'payments', 'rain', 'alerts', 'summary', 'reminders', 'sports'] as const;
 
@@ -3198,11 +3200,28 @@ export class Platform {
    * the casino. A casino card is offered here and claimed once; a player can claim one a day.
    */
   private stackCards = new Map<string, { id: string; pid: string; gameId: string; count: number; bet: Micros; currency: string; until: number }>();
+  /** a player's Bet Stacks memory: when they last finished a stack, and every game a stack has shown them */
+  private async stackMemo(pid: string) {
+    return ((await this.store.get('heads', `stack:${pid}`)) as unknown as { id: string; doneAt?: number; shown?: string[] } | undefined) ?? { id: `stack:${pid}`, shown: [] as string[] };
+  }
+  /** they reached the end of a stack: the next one is ready an hour later */
+  async betStackDone(operatorId: string, externalId: string) {
+    const pid = `${operatorId}:${externalId}`;
+    const m = await this.stackMemo(pid);
+    const doneAt = this.now();
+    await this.store.put('heads', { ...m, doneAt, at: doneAt } as never);
+    return { nextAt: doneAt + STACK_COOLDOWN_MS };
+  }
   async betStack(operatorId: string, externalId: string, o: { stars?: string[]; seen?: string[] } = {}) {
     const pid = `${operatorId}:${externalId}`;
     const p = await this.player(pid).catch(() => undefined);
+    // an hour between stacks, counted from finishing the last one
+    const memo = await this.stackMemo(pid);
+    if (memo.doneAt && this.now() < memo.doneAt + STACK_COOLDOWN_MS) return { picks: [], casino: [], casinoFirst: false, nextAt: memo.doneAt + STACK_COOLDOWN_MS };
+    // never the same game twice: everything a stack has shown them before is left out
+    const shownBefore = new Set(memo.shown ?? []);
     const stars = new Set((o.stars ?? []).slice(0, 100).map(String)), seen = (o.seen ?? []).slice(0, 30).map(String);
-    const fixtures = (await this.sportsBoard()).fixtures.filter((f) => f.status !== 'final' && f.markets.some((m) => (m.id === 'ml' || m.id === '1x2') && !m.suspended));
+    const fixtures = (await this.sportsBoard()).fixtures.filter((f) => f.status !== 'final' && !shownBefore.has(f.id) && f.markets.some((m) => (m.id === 'ml' || m.id === '1x2') && !m.suspended));
     // what they bet on: teams (from each leg's game), leagues and sports, the recent ones weighing more
     const team = new Map<string, number>(), league = new Map<string, number>(), sport = new Map<string, number>();
     const mine = p ? ((await this.store.list('sportsBets', { where: { playerId: pid } as Partial<SportsBet>, desc: true, limit: 200 })) as SportsBet[]) : [];
@@ -3286,6 +3305,8 @@ export class Platform {
     }
     // someone who mostly plays the casino gets a casino card first
     const casinoFirst = !!p && mine.length < 3 && ((await this.store.list('rounds', { where: { playerId: pid } as Partial<Round>, desc: true, limit: 30 })) as Round[]).length >= 10;
+    // remembered as shown (the newest 2,000 games), so the next stack is a different one
+    if (p && picks.length) await this.store.put('heads', { ...memo, at: this.now(), shown: [...(memo.shown ?? []), ...picks.map((x) => x.fid)].slice(-2000) } as never);
     return { picks, casino, casinoFirst };
   }
   private async stackClaimsToday(pid: string) {
@@ -5171,13 +5192,47 @@ export class Platform {
     await this.store.put('chatLines', line);
     return { ok: true as const, id: line.id };
   }
+  /** the checks every share makes: signed in, not blocked or muted, allowed in the room, not too often */
+  private async shareCheck(operatorId: string, externalId: string, roomIn: string) {
+    const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
+    const pid = `${operatorId}:${externalId}`;
+    const p = await this.player(pid);
+    if (!p.email) throw new PlatformError('UNAUTHORIZED', 'Sign in to share');
+    if (p.blocked) throw new PlatformError('PLAYER_BLOCKED');
+    if ((p.chatMute?.until ?? 0) > this.now()) throw new PlatformError('FORBIDDEN', 'You’re muted in chat for now');
+    const tier = (await this.vipLevelFor(p.id)).tier;
+    if (CHAT_ROOMS[room]! > tierIndex(tier)) throw new PlatformError('FORBIDDEN', 'That room is for higher VIP levels');
+    if (this.now() - (this.shareAt.get(pid) ?? 0) < 10_000) throw new PlatformError('RATE_LIMITED', 'Give it a few seconds before sharing another');
+    this.shareAt.set(pid, this.now());
+    return { room, pid, p, tier, name: await this.shownName(pid, p) };
+  }
+  /** share a casino win in chat: the card comes from the round itself, and stays in the room like any line */
+  async chatShareWin(operatorId: string, externalId: string, roundId: string, roomIn = 'en') {
+    const r = (await this.store.get('rounds', String(roundId))) as Round | undefined;
+    if (!r || r.playerId !== `${operatorId}:${externalId}`) throw new PlatformError('NOT_FOUND', 'That win isn’t yours to share');
+    if (!(r.win > 0)) throw new PlatformError('BAD_REQUEST', 'Only a win can be shared');
+    const s = await this.shareCheck(operatorId, externalId, roomIn);
+    const g = await this.store.get('games', r.gameId);
+    const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId, room: s.room, at: this.now(), playerId: s.pid, name: s.name, tier: s.tier, text: '',
+      win: { gameId: r.gameId, game: g?.name ?? r.gameId, x: Math.round(r.payoutX * 100) / 100, win: r.win / MICRO, bet: r.bet / MICRO, currency: r.currency } };
+    await this.store.put('chatLines', line);
+    return { ok: true as const, id: line.id };
+  }
+  /** share your VIP level in chat (the level you're really at) */
+  async chatShareLevel(operatorId: string, externalId: string, roomIn = 'en') {
+    const s = await this.shareCheck(operatorId, externalId, roomIn);
+    const v = await this.vipLevelFor(s.pid);
+    const line: ChatLine = { id: 'cl_' + this.eventId(this.now()).slice(3), operatorId, room: s.room, at: this.now(), playerId: s.pid, name: s.name, tier: s.tier, text: '', level: { name: v.name, tier: v.tier } };
+    await this.store.put('chatLines', line);
+    return { ok: true as const, id: line.id };
+  }
   async chatFeed(operatorId: string, roomIn: string, since = 0, viewer = '', externalId = '') {
     const room = CHAT_ROOMS[roomIn] !== undefined ? roomIn : 'en';
     const now = this.now();
     if (viewer) this.chatSeen.set(String(viewer).slice(0, 64), { at: now, ...(externalId ? { pid: `${operatorId}:${externalId}` } : {}) });
     for (const [k, v] of this.chatSeen) if (now - v.at > 60_000) this.chatSeen.delete(k);
     const rows = (await this.store.list('chatLines', { where: { operatorId, room } as Partial<ChatLine>, ...(since ? { from: since + 1, desc: false } : { desc: true }), limit: 60 })) as ChatLine[];
-    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text, ...(l.rain ? { rain: l.rain } : {}), ...(l.bet ? { bet: l.bet } : {}) }));
+    const lines = (since ? rows : rows.reverse()).filter((l) => !l.deleted).map((l) => ({ id: l.id, at: l.at, name: l.name, tier: l.tier, text: l.text, ...(l.rain ? { rain: l.rain } : {}), ...(l.bet ? { bet: l.bet } : {}), ...(l.win ? { win: l.win } : {}), ...(l.level ? { level: l.level } : {}) }));
     return { lines, online: Math.max(1, this.chatSeen.size) };
   }
   /**

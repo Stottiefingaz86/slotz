@@ -27,4 +27,22 @@ describe('sharing a sports bet in chat', () => {
     expect(line.bet.tail).toBe(`${f.id}|ml:${o.id.split(':')[1]}`);
     expect(line.bet.legs.length).toBe(1);
   });
+  it('a shared win and level stay in the room (built from the real round and level)', async () => {
+    let now = Date.UTC(2026, 11, 21, 15);
+    const p = new Platform({ store: new MemoryStore(), now: () => now } as never);
+    await p.createOperator({ id: 'house', name: 'House', walletMode: 'internal', currencies: ['USDT'] } as never, 'test');
+    const a = await p.registerPlayer('house', { email: 'w@raw.test', password: 'Testpass!2345xy', name: 'winner', currency: 'USDT', test: true }, 'o');
+    const b = await p.registerPlayer('house', { email: 'x@raw.test', password: 'Testpass!2345xy', name: 'other', currency: 'USDT', test: true }, 'o');
+    const round = { id: 'r_win1', playerId: `house:${a.playerId}`, operatorId: 'house', gameId: 'coinflip', currency: 'USDT', bet: 1 * M, cost: 1 * M, win: 25 * M, payoutX: 25, at: now, playMode: 'real' };
+    await p.store.put('rounds', round as never);
+    await expect(p.chatShareWin('house', b.playerId, 'r_win1')).rejects.toThrow(/isn’t yours/);
+    await p.chatShareWin('house', a.playerId, 'r_win1');
+    now += 11_000;
+    await p.chatShareLevel('house', a.playerId);
+    now += 11_000;
+    const feed = await p.chatFeed('house', 'en');
+    const w = feed.lines.find((l) => (l as { win?: unknown }).win) as unknown as { win: { x: number; win: number; bet: number } };
+    expect(w.win).toMatchObject({ x: 25, win: 25, bet: 1 });
+    expect(feed.lines.some((l) => (l as { level?: unknown }).level)).toBe(true);
+  });
 });

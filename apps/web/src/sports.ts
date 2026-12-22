@@ -2961,6 +2961,13 @@ function casinoCard(k: StackCasino, i: number, n: number) {
   </article>`;
 }
 /** Bet Stacks from the menu: picks from what they bet on, with casino cards (free bets on an original) mixed in */
+/** an hour between stacks, from finishing one */
+const STACK_WAIT = 3_600_000;
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const stackWait = (nextAt: number) => {
+  const mins = Math.max(1, Math.ceil((nextAt - Date.now()) / 60_000));
+  c.toast(`Your next stack is ready at ${clock(nextAt)}, in ${mins} min. Each one is new picks.`, 'info', { title: 'Next stack soon' });
+};
 /** the server answered that it has no Bet Stacks: the stack runs as the preview (nothing real is placed or given) */
 let stackPreview = false;
 export async function openBetStack() {
@@ -2969,7 +2976,8 @@ export async function openBetStack() {
   let casinoFirst = false;
   if (realMode()) {
     try {
-      const r = await c.call<{ picks: Swipe[]; casino: StackCasino[]; casinoFirst?: boolean }>('betStack', { stars: [...starred], seen: seenEv });
+      const r = await c.call<{ picks: Swipe[]; casino: StackCasino[]; casinoFirst?: boolean; nextAt?: number }>('betStack', { stars: [...starred], seen: seenEv });
+      if (r.nextAt) return stackWait(r.nextAt);
       picks = r.picks;
       casino = r.casino;
       casinoFirst = !!r.casinoFirst;
@@ -2982,7 +2990,12 @@ export async function openBetStack() {
     }
   }
   if (!realMode() || stackPreview) {
-    picks = localStack();
+    // the preview keeps the same rules on this device: an hour after finishing, and never the same game twice
+    const doneAt = Number(localStorage.getItem('smr.sb.stackDone') ?? 0);
+    if (doneAt && Date.now() < doneAt + STACK_WAIT) return stackWait(doneAt + STACK_WAIT);
+    const shown = new Set<string>(JSON.parse(localStorage.getItem('smr.sb.stackShown') ?? '[]') as string[]);
+    picks = localStack().filter((x) => !shown.has(x.fid));
+    localStorage.setItem('smr.sb.stackShown', JSON.stringify([...shown, ...picks.slice(0, 10).map((x) => x.fid)].slice(-2000)));
     // the preview: two of the originals, with an offer unless they've had one on that game here
     const had = new Set<string>(JSON.parse(localStorage.getItem('smr.sb.stackHad') ?? '[]') as string[]);
     casino = ['coinflip', 'roulette', 'blackjack'].sort(() => Math.random() - 0.5).slice(0, 2).map((g) => ({ gameId: g, name: c.gameArt?.(g)?.name ?? g, ...(had.has(g) ? {} : { id: 'local', count: 10, bet: 200_000, currency: 'USD' }) }));
@@ -3074,9 +3087,19 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     for (const k of live) k.style.height = `${h}px`;
     d.style.height = `${h + (deck.length - at > 1 ? 30 : deck.length - at > 0 ? 16 : 0)}px`;
   };
+  let doneSent = false;
   const count = () => {
     sizeDeck();
-    panel.querySelector<HTMLElement>('[data-sw-sum]')!.textContent = added ? `${added} ${added === 1 ? 'bet' : 'bets'} placed: they’re in My Bets` : 'No bets placed this time';
+    const sum = panel.querySelector<HTMLElement>('[data-sw-sum]')!;
+    sum.textContent = added ? `${added} ${added === 1 ? 'bet' : 'bets'} placed: they’re in My Bets` : 'No bets placed this time';
+    // the end of the stack: the next one is ready in an hour
+    if (at >= deck.length && !doneSent) {
+      doneSent = true;
+      const next = Date.now() + STACK_WAIT;
+      sum.textContent += `. Your next stack is ready at ${clock(next)}.`;
+      if (local) localStorage.setItem('smr.sb.stackDone', String(Date.now()));
+      else void c.call('betStackDone', {}).catch(() => undefined);
+    }
     // the next ticket's boost (and its lightning) starts once the last one has landed, not during the throw
     const i = at;
     setTimeout(() => i === at && void offerFor(i), 380);
@@ -4251,6 +4274,14 @@ export function initSports(ctx: SportsCtx) {
   document.addEventListener('error', (e) => {
     const img = e.target as HTMLElement;
     if (!(img instanceof HTMLImageElement) || !img.classList.contains('sb-bdi')) return;
+    // on a picture wall (theme card, Bet Stacks banner) only real logos: borrow one that loaded, else leave a gap
+    const wall = img.closest('.lp-th-wall');
+    if (wall) {
+      const ok = [...wall.querySelectorAll<HTMLImageElement>('img.sb-bdi')].filter((x) => x !== img && x.complete && x.naturalWidth > 0);
+      if (ok.length) img.src = ok[Math.floor(Math.random() * ok.length)]!.src;
+      else img.style.visibility = 'hidden';
+      return;
+    }
     const sp = document.createElement('span');
     sp.className = img.className.replace('sb-bdi', '').trim();
     sp.style.setProperty('--tc', img.dataset.tc ?? '#3a434c');

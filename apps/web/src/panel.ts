@@ -524,7 +524,7 @@ async function syncChat() {
   lastSync = Date.now();
   const want = room;
   try {
-    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string; rain?: { eachUsd: number; names: string[]; more: number }; bet?: ServerBet }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
+    const r = await c.call<{ lines: { id: string; at: number; name: string; tier: string; text: string; rain?: { eachUsd: number; names: string[]; more: number }; bet?: ServerBet; win?: { gameId: string; game: string; x: number; win: number; bet: number; currency: string }; level?: { name: string; tier: string } }[]; online: number }>('chatFeed', { room: want, since: lastAt, viewer });
     if (want !== room) return;
     const me = c.me().name;
     for (const l of r.lines) {
@@ -532,6 +532,8 @@ async function syncChat() {
       if (seenIds.has(l.id)) continue;
       seenIds.add(l.id);
       if (l.rain) post(rainCard('Rain', `<b>${c.esc(l.name)}</b> made it rain on ${l.rain.names.length + l.rain.more} player${l.rain.names.length + l.rain.more === 1 ? '' : 's'}, <b>${fmtUsd(l.rain.eachUsd)}</b> each:`, l.rain.names, l.rain.more));
+      else if (l.win) post(msgEl({ name: l.name, tier: l.tier, text: '', at: l.at, me: l.name === me && c.signedIn(), win: { game: c.games().find((g) => g.id === l.win!.gameId), x: l.win.x, win: money(l.win.win, l.win.currency), bet: money(l.win.bet, l.win.currency) } }));
+      else if (l.level) post(levelLine(l.name, l.level.name, l.level.tier));
       else if (l.bet) {
         const d = msgEl({ name: l.name, tier: l.tier, text: '', at: l.at, me: l.name === me && c.signedIn() });
         d?.querySelector('.xm-l')?.after(serverBetCard(l.bet));
@@ -569,9 +571,21 @@ function fakeMsg(games: Game[]) {
   return msgEl({ name, text: rnd(lines()) });
 }
 
-/** a level-up shared to chat: a system line with the new level's medal */
-export function shareLevel(name: string, tier: string) {
+/** a level-up shared to chat: a system line with the new level's medal (kept in the room for everyone, when live) */
+const levelLine = (who: string, name: string, tier: string) => msgEl({ name: '', system: `<span class="xc-lvl">${c.badge(tier)}</span><span><b>${c.esc(who)}</b> reached <b>${c.esc(name)}</b> in the VIP Club</span>` });
+export async function shareLevel(name: string, tier: string) {
   if (!c.signedIn()) return c.signIn();
+  if (REAL) {
+    try {
+      await c.call('chatShareLevel', { room });
+      openPanel('chat');
+      resume();
+      void syncChat();
+    } catch (e) {
+      c.toast(c.errMsg(e), 'info');
+    }
+    return;
+  }
   post(msgEl({ name: '', system: `<span class="xc-lvl">${c.badge(tier)}</span><span><b>${c.esc(c.me().name)}</b> reached <b>${c.esc(name)}</b> in the VIP Club</span>` }));
   openPanel('chat');
   resume();
@@ -624,9 +638,21 @@ export function shareBet(b: { title: string; odds: string; legs: string[]; stake
   c.toast('Your bet is in the chat.', 'ok', { title: 'Shared' });
 }
 
-/** shared from a game or from My Bets */
-export function shareWin(w: { gameId: string; x: number; win: string; bet: string }) {
+/** shared from a game or from My Bets: live, the server builds the card from the round and keeps it in the room */
+export async function shareWin(w: { id?: string; gameId: string; x: number; win: string; bet: string }) {
   if (!c.signedIn()) return c.signIn();
+  if (REAL && w.id) {
+    try {
+      await c.call('chatShareWin', { id: w.id, room });
+      openPanel('chat');
+      resume();
+      void syncChat();
+      c.toast('Your win is in the chat.', 'ok', { title: 'Shared' });
+    } catch (e) {
+      c.toast(c.errMsg(e), 'info');
+    }
+    return;
+  }
   const game = c.games().find((g) => g.id === w.gameId);
   const me = c.me();
   post(msgEl({ name: me.name, tier: me.tier, me: true, text: '', win: { game, x: w.x, win: w.win, bet: w.bet } }));

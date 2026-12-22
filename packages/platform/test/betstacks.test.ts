@@ -110,4 +110,20 @@ describe('Bet Stacks for someone new', () => {
     expect(Math.max(...per.values())).toBeLessThanOrEqual(3);
     expect(s.picks.length).toBeGreaterThan(3);
   });
+  it('never shows the same game twice, and waits an hour after a stack is finished', async () => {
+    const { p, clock, ext } = await setup();
+    const a = await p.betStack(HOUSE, ext);
+    const b = await p.betStack(HOUSE, ext);
+    expect(a.picks.length).toBeGreaterThan(0);
+    const seen = new Set(a.picks.map((x) => x.fid));
+    expect(b.picks.some((x) => seen.has(x.fid))).toBe(false);
+    const { nextAt } = await p.betStackDone(HOUSE, ext);
+    const wait = await p.betStack(HOUSE, ext);
+    expect(wait.picks).toHaveLength(0);
+    expect((wait as { nextAt?: number }).nextAt).toBe(nextAt);
+    clock.add(3_600_000 + 1000);
+    const c = await p.betStack(HOUSE, ext);
+    expect((c as { nextAt?: number }).nextAt).toBeUndefined();
+    expect(c.picks.some((x) => seen.has(x.fid) || b.picks.some((y) => y.fid === x.fid))).toBe(false);
+  });
 });

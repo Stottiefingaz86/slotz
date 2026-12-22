@@ -1355,6 +1355,10 @@ export interface ChatLine {
   rain?: { eachUsd: number; names: string[]; more: number };
   /** a sports bet the player shared, built from their real bet (never from what the page sent) */
   bet?: ChatBet;
+  /** a casino win the player shared, built from their real round */
+  win?: { gameId: string; game: string; x: number; win: number; bet: number; currency: string };
+  /** a VIP level the player shared (their real level) */
+  level?: { name: string; tier: string };
 }
 /** a shared sports bet in chat: what the card shows, and the picks so others can add them to their slip */
 export interface ChatBet {
