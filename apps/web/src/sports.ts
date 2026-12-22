@@ -2877,7 +2877,7 @@ const stakeChips = (cap: number) => {
 /** the stake a ticket uses: the player's last one, or the biggest it allows */
 const stakeFor = (cap: number) => {
   const ch = stakeChips(cap);
-  return ch.includes(swStake) ? swStake : [...ch].reverse().find((v) => v <= swStake) ?? ch[0]!;
+  return ch.includes(swStake) ? swStake : ch[0]!;
 };
 const chipsHtml = (cap: number) => stakeChips(cap).map((v) => `<button type="button" class="${v === stakeFor(cap) ? 'on' : ''}" data-sw-st="${v}">$${v}</button>`).join('');
 /** big numbers short: 10k, 2.5k, 1M, 1.04M (whole under a thousand; two decimals only for odd hundredths) */
@@ -2931,7 +2931,8 @@ function swipeCard(w: Swipe, i: number, n: number) {
   </article>`;
 }
 /** Bet Stacks' stake: the last one picked (one of the quick stakes), kept on this device */
-let swStake = keep.get<number>('swStake', 10);
+/** the stake picked on the ticket in front: every new ticket starts at the lowest chip ($5), so its numbers never jump */
+let swStake = 0;
 /** a casino card: the same ticket, its header the game's art like a banner; free bets to claim, or just the game */
 function casinoCard(k: StackCasino, i: number, n: number) {
   const art = c.gameArt?.(k.gameId);
@@ -3022,6 +3023,7 @@ function localStack(): Swipe[] {
 }
 /** the deck: drag (or tap) right to add to the slip, left to skip; arrow keys too */
 function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
+  swStake = 0;
   const deck = given ?? relatedPicks(src);
   if (!deck.length || !c.modal) return false;
   let at = 0, added = 0;
@@ -3228,6 +3230,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       }
     }
     at++;
+    swStake = 0;
     moving(true);
     moving(false, 480);
     setTimeout(() => el.remove(), 480);
@@ -3256,7 +3259,6 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   const setStake = (v: number) => {
     if (!(v > 0)) return;
     swStake = v;
-    keep.set('swStake', v);
     const el = top();
     if (el) paintStake(el);
   };
