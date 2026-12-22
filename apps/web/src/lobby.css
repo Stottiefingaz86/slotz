@@ -1182,6 +1182,8 @@ body.rail .sn-lplay { display: none; }
   .side .sn-lastrow { min-height: 0; height: 44px; width: 40px; padding: 0; margin: 0; gap: 0; justify-content: center; background: none; border-radius: 12px; }
   .side .sn-lastrow .sn-thumb { width: 32px; height: 32px; border-radius: 9px; margin: 0; box-shadow: none; }
   .side .sn-lplay { display: none; }
+  /* a row's tag (Soon) has no room in the icon menu */
+  .side .sn-row .soon-tag { display: none; }
 }
 
 /* nav: clearer breaks between sections */
@@ -5959,6 +5961,9 @@ body:has(.modal) .xr-alert { display: none !important; }
 /* the charged sky: an electric glow that breathes along the top between strikes */
 .bst-charge { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(70% 55% at 30% 0%, rgba(169, 216, 255, .16), transparent 70%), radial-gradient(60% 50% at 85% 0%, rgba(198, 184, 255, .18), transparent 70%); animation: bst-breathe 3.4s ease-in-out infinite; mix-blend-mode: screen; }
 @keyframes bst-breathe { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+/* the glow and the lightning each on their own layer: the pulse then only fades a ready-made picture, nothing is redrawn */
+.bst-charge { will-change: opacity; }
+.bst-storm { will-change: transform; transform: translateZ(0); }
 .bsp-art .bst-charge { z-index: 3; }
 .bst-flash.sheet { background: radial-gradient(90% 70% at var(--sx, 50%) 0%, rgba(207, 238, 255, .4), rgba(198, 184, 255, .12) 60%, transparent 85%); }
 .bst-flash.on.sheet { animation: bst-sheet .9s ease-out; }

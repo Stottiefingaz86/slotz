@@ -710,7 +710,6 @@ const NAV: Record<'root' | 'casino' | 'promos', { title: string; rows: NavRow[] 
       { label: 'Tournaments', icon: 'trophy', view: 'tournaments' },
       { label: 'Weekly Raffle', icon: 'ticket', view: 'raffle' },
       { label: 'Refer-A-Friend', icon: 'refer', act: 'refer' },
-      { label: 'Challenges', icon: 'target', view: 'challenges', soon: true },
     ],
   },
   casino: {
@@ -1882,7 +1881,6 @@ const PROMOS: Promo[] = [
   { id: 'races', get title() { return `Daily Race: ${raceShort()}`; }, get sub() { return `Every wager matters: the top ${racePaid()} share ${raceFull()} every day`; }, art: 'art/banners/race.jpg', glyph: 'races', ends: 'day', go: 'data-view="races"' },
   { id: 'raffle', title: 'Weekly Raffle', sub: 'A free ticket every week, more as you play. Winning tickets are drawn live', art: 'art/banners/raffle.jpg?v=4', ends: 'draw', go: 'data-view="raffle"' },
   { id: 'tournaments', title: 'Tournaments', sub: 'Cash entry and freerolls: everyone starts level, top 10 by profit share the pool', art: 'art/banners/tournaments.jpg?v=1', ends: 'always', go: 'data-view="tournaments"' },
-  { id: 'challenges', title: 'Challenges', sub: 'Be first to hit the target multiplier on a game and win the prize', art: 'crash', pos: '80% 40%', ends: 'soon', go: 'data-view="challenges"' },
 ];
 const PROMO_VIEWS = new Set(['promos', 'races', 'tournaments', 'challenges']);
 /** phones: the Promotions pages get a pill bar like the Casino's, to hop between them */
@@ -1892,7 +1890,6 @@ const PROMO_TABS = [
   { view: 'tournaments', label: 'Tournaments', icon: 'trophy' },
   { view: 'raffle', label: 'Weekly Raffle', icon: 'ticket' },
   { view: 'refer', label: 'Refer-A-Friend', icon: 'refer' },
-  { view: 'challenges', label: 'Challenges', icon: 'target', soon: true },
 ];
 function promoArt(p: Promo, card = false) {
   // a mono glyph stamped in holo foil on the house purple art (as the race popup's flag)
@@ -5502,7 +5499,7 @@ function seedNotes() {
   const now = Date.now();
   const back = (ms: number) => (REAL ? now : now - ms);
   addNote({ id: 'promo-gotw', kind: 'promo', title: `Game of the Week: ${byId(gotwId())?.name ?? 'Power Monger'}`, body: `Win up to ${Math.round(byId(gotwId())?.maxWinX ?? 5000).toLocaleString('en-US')}× your bet. Ends Monday.`, go: `data-play="${gotwId()}"`, at: back(3_600_000) });
-  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races, tournaments and challenges', body: 'The Daily Race and tournaments are live, challenges are next. See them in Promotions.', go: 'data-view="promos"', at: back(7_200_000) });
+  addNote({ id: 'promo-soon', kind: 'promo', title: 'Races and tournaments', body: 'The Daily Race and tournaments are live. See them in Promotions.', go: 'data-view="promos"', at: back(7_200_000) });
 }
 /** news that comes from the player's own account: a new VIP level, a deposit, a friend joining */
 let lastLevel = -1;

@@ -1,5 +1,6 @@
 /**
- * Light mode: on by itself on phones and tablets (touch screens), and for anyone who asks their device for less motion.
+ * Light mode. The shimmer rule below runs on every screen; the rest is on by itself on phones and tablets (touch
+ * screens), and for anyone who asks their device for less motion.
  *
  * Endless shimmer and foil effects are the costly kind: each frame they repaint (background, glow, filter), which keeps a
  * phone's graphics busy and warm for as long as the page is open. Here they play when they appear, twice, then rest.
@@ -7,12 +8,15 @@
  * (spinners, loading bars, live dots). With reduced motion asked for, the endless decorative ones don't play at all.
  * Nothing needs listing: any new endless effect is judged by what it animates.
  *
- * `?lite=1` turns it on on a computer (to check how a phone sees it), `?lite=0` turns it off.
+ * `?lite=1` turns the phone savings on on a computer (to check how a phone sees it), `?lite=0` turns all of it off.
  */
 const q = new URLSearchParams(location.search).get('lite');
 const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 export const LITE = q === '1' || (q !== '0' && (TOUCH || CALM.matches));
+/** the shimmer rule (play twice, then rest) is for every screen, desktop too: performance comes first everywhere.
+ *  LITE adds the phone-only savings on top (the html.lite class, the Home lightning drawn at 1x) */
+const TAME = q !== '0';
 
 /** what an effect may animate and still count as cheap (the browser moves it without repainting) */
 const CHEAP = new Set(['offset', 'computedOffset', 'easing', 'composite', 'transform', 'opacity', 'translate', 'scale', 'rotate']);
@@ -31,8 +35,8 @@ function tame(a: Animation) {
 }
 
 export function startLite() {
-  if (!LITE) return;
-  document.documentElement.classList.add('lite');
+  if (!TAME) return;
+  if (LITE) document.documentElement.classList.add('lite');
   // every CSS effect announces itself when it starts (new cards included), so it is caught the moment it begins
   document.addEventListener(
     'animationstart',
