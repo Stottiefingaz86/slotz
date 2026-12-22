@@ -2752,3 +2752,14 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-crumbs > .sb-back:hover { background: var(--s3); }
 .bc-dd:hover { background: var(--s2); }
 .bc-dd[aria-expanded="true"], .bc-dd:focus-visible { background: var(--s3); }
+/* the back button sits inside the bar's left end, inset evenly like the casino tabs' selected pill */
+.sb-crumbs > .sb-back { top: 6px; left: 6px; width: 36px; height: 36px; }
+.bc-scr { padding-left: 46px; }
+.bc-scr.fade.more { -webkit-mask-image: linear-gradient(90deg, transparent 42px, #000 74px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent 42px, #000 74px, #000 calc(100% - 32px), transparent); }
+.bc-scr.fade:not(.more) { -webkit-mask-image: linear-gradient(90deg, transparent 42px, #000 74px); mask-image: linear-gradient(90deg, transparent 42px, #000 74px); }
+@media (max-width: 767px) {
+  .sb-crumbs > .sb-back { top: 5px; left: 5px; width: 34px; height: 34px; }
+  .bc-scr { padding-left: 42px; }
+  .bc-scr.fade.more { -webkit-mask-image: linear-gradient(90deg, transparent 39px, #000 68px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, transparent 39px, #000 68px, #000 calc(100% - 32px), transparent); }
+  .bc-scr.fade:not(.more) { -webkit-mask-image: linear-gradient(90deg, transparent 39px, #000 68px); mask-image: linear-gradient(90deg, transparent 39px, #000 68px); }
+}
