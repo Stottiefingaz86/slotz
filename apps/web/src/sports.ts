@@ -1065,22 +1065,20 @@ function parlaysPage(sport?: string, league?: string) {
     .filter((p) => sp === 'all' || p.sport === sp || p.legs.some((l) => l.f.sport === sp))
     .filter((p) => lg === 'all' || p.leagues.includes(lg))
     .sort(sorts[parView.sort] ?? sorts.top);
-  const on = (parView.kind !== 'all' ? 1 : 0) + (sp !== 'all' ? 1 : 0) + (lg !== 'all' ? 1 : 0);
-  const what = [parView.kind !== 'all' ? P_KINDS.find((x) => x[0] === parView.kind)![1] : '', sp !== 'all' ? SPORT_NAME[sp] ?? sp : '', lg !== 'all' ? leagueOf(lg)?.short ?? lg : ''].filter(Boolean).join(', ');
-  const bar = `<div class="sb-bf"><span class="sb-bfs"><b>${list.length} parlay${list.length === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr">
-    <button type="button" class="sb-bfb${on ? ' set' : ''}" data-sb-pfpop="${c.esc(sport ?? '')}|${c.esc(league ?? '')}" aria-haspopup="dialog">${FILTER_SVG}<span>Filter</span>${on ? `<i>${on}</i>` : ''}</button>
-    <span class="sb-sortw sb-bfw"><button type="button" class="sb-bfb${parView.sort !== 'top' ? ' set' : ''}" data-sb-bfb="psort" aria-haspopup="menu">${SORT_SVG}<span>Sort</span></button><span class="sb-sortm" data-sb-bfm="psort" hidden role="menu">${P_SORTS.map(([v, l]) => `<button type="button" role="menuitemradio" aria-checked="${v === parView.sort}" data-sb-bf="psort:${v}">${l}${v === parView.sort ? c.svg('check') : ''}</button>`).join('')}</span></span>
-  </div></div>`;
+  const on = (parView.kind !== 'all' ? 1 : 0) + (sp !== 'all' ? 1 : 0) + (lg !== 'all' ? 1 : 0) + (parView.sort !== 'top' ? 1 : 0);
+  const what = [parView.kind !== 'all' ? P_KINDS.find((x) => x[0] === parView.kind)![1] : '', sp !== 'all' ? SPORT_NAME[sp] ?? sp : '', lg !== 'all' ? leagueOf(lg)?.short ?? lg : '', parView.sort !== 'top' ? P_SORTS.find((x) => x[0] === parView.sort)![1] : ''].filter(Boolean).join(', ');
+  const bar = `<div class="sb-bf"><span class="sb-bfs"><b>${list.length} parlay${list.length === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr"><button type="button" class="sb-bfb ico${on ? ' set' : ''}" data-sb-pfpop="${c.esc(sport ?? '')}|${c.esc(league ?? '')}" aria-haspopup="dialog" aria-label="Filter and sort" title="Filter and sort">${FILTER_SVG}${on ? `<i>${on}</i>` : ''}</button></div></div>`;
   return `${bar}${list.length ? `<div class="sb-grid3">${list.map(parlayCard).join('')}</div>` : `<div class="rt-empty"><b>No parlays match these filters</b><p>Try another type, sport or league.</p><button type="button" class="sb-btn" data-sb-pfclear>Show all parlays</button></div>`}`;
 }
-let pDraft = { kind: 'all' as PKind | 'all', sport: 'all', league: 'all' };
+let pDraft = { kind: 'all' as PKind | 'all', sport: 'all', league: 'all', sort: 'top' as PSort };
 let pClose: (() => void) | null = null;
 function parFilterHtml(sport: string, league: string) {
   const all = parlaysOf(sport || undefined, league || undefined);
   const chip = (k: string, v: string, label: string, ic = '') => `<button type="button" class="fb-chip${(pDraft as Record<string, string>)[k] === v ? ' on' : ''}" data-sb-pfd="${k}:${c.esc(v)}">${ic}${c.esc(label)}</button>`;
   const sports = [...new Set(all.flatMap((p) => p.legs.map((l) => l.f.sport)))];
   const leagues = [...new Set(all.flatMap((p) => p.leagues))].filter((id) => pDraft.sport === 'all' || leagueOf(id)?.sport === pDraft.sport);
-  return `<div class="lo sb-fpop"><h2>Filter parlays</h2>
+  return `<div class="lo sb-fpop"><h2>Filter and sort</h2>
+    <div class="fb-sec"><small>Sort by</small><div class="fb-chips">${P_SORTS.map(([k, l]) => chip('sort', k, l)).join('')}</div></div>
     <div class="fb-sec"><small>Type</small><div class="fb-chips">${P_KINDS.filter(([k]) => k === 'all' || all.some((p) => p.kind === k)).map(([k, l]) => chip('kind', k, l)).join('')}</div></div>
     ${sport ? '' : `<div class="fb-sec"><small>Sport</small><div class="fb-chips" data-pf-sports>${chip('sport', 'all', 'All sports')}${sports.map((x) => chip('sport', x, SPORT_NAME[x] ?? x, c.svg(SPORT_ICON[x] ?? 'sports'))).join('')}</div></div>`}
     ${league || leagues.length < 2 ? '' : `<div class="fb-sec"><small>League</small><div class="fb-chips">${chip('league', 'all', 'All leagues')}${leagues.map((id) => { const lg = leagueOf(id); return chip('league', id, lg?.short ?? lg?.name ?? id); }).join('')}</div></div>`}
@@ -1090,7 +1088,7 @@ let pFor = '';
 function openParFilter(at: string) {
   if (!c.modal) return;
   pFor = at;
-  pDraft = { kind: parView.kind, sport: parView.sport, league: parView.league };
+  pDraft = { kind: parView.kind, sport: parView.sport, league: parView.league, sort: parView.sort };
   const [sp, lg] = at.split('|') as [string, string];
   const { panel, close } = c.modal(parFilterHtml(sp, lg), { onClose: () => (pClose = null) });
   panel.classList.add('lo-panel', 'fb-panel');
@@ -2350,29 +2348,30 @@ const betKindOf = (b: Bet): Exclude<BetKind, 'all'> => (b.legs.some((l) => futur
 const betReturn = (b: Bet) => (b.status === 'open' ? b.stake * b.dec : b.paid);
 const FILTER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const betSports = () => [...new Set(bets.flatMap((b) => b.legs.map((l) => l.sport)))].filter(Boolean).sort((a, b) => (SPORT_NAME[a] ?? a).localeCompare(SPORT_NAME[b] ?? b));
-/** My Bets' one quiet row: what's showing, then Filter (a pop-up) and Sort (a short menu) */
+/** the Filter button (an icon, with how many filters are on): sort and filters are in its pop-up */
+export function betFilterBtn() {
+  const on = (betView.kind !== 'all' ? 1 : 0) + (betView.sport !== 'all' ? 1 : 0) + (betView.sort !== 'new' ? 1 : 0);
+  return `<button type="button" class="sb-bfb ico${on ? ' set' : ''}" data-sb-bfpop aria-haspopup="dialog" aria-label="Filter and sort" title="Filter and sort">${FILTER_SVG}${on ? `<i>${on}</i>` : ''}</button>`;
+}
+/** My Bets' one quiet row on a computer: what's showing, then Filter (on phones Filter sits at the end of the tabs) */
 function betBar(shown: number) {
-  const on = (betView.kind !== 'all' ? 1 : 0) + (betView.sport !== 'all' ? 1 : 0);
-  const what = [betView.kind !== 'all' ? BET_KINDS.find((x) => x[0] === betView.kind)![1] : '', betView.sport !== 'all' ? SPORT_NAME[betView.sport] ?? betView.sport : ''].filter(Boolean).join(', ');
-  const sortName = BET_SORTS.find((x) => x[0] === betView.sort)![1];
-  return `<div class="sb-bf"><span class="sb-bfs"><b>${shown} bet${shown === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr">
-    <button type="button" class="sb-bfb${on ? ' set' : ''}" data-sb-bfpop aria-haspopup="dialog">${FILTER_SVG}<span>Filter</span>${on ? `<i>${on}</i>` : ''}</button>
-    <span class="sb-sortw sb-bfw"><button type="button" class="sb-bfb${betView.sort !== 'new' ? ' set' : ''}" data-sb-bfb="sort" aria-haspopup="menu" aria-label="Sort: ${sortName}">${SORT_SVG}<span>Sort</span></button><span class="sb-sortm" data-sb-bfm="sort" hidden role="menu">${BET_SORTS.map(([v, l]) => `<button type="button" role="menuitemradio" aria-checked="${v === betView.sort}" data-sb-bf="sort:${v}">${l}${v === betView.sort ? c.svg('check') : ''}</button>`).join('')}</span></span>
-  </div></div>`;
+  const what = [betView.kind !== 'all' ? BET_KINDS.find((x) => x[0] === betView.kind)![1] : '', betView.sport !== 'all' ? SPORT_NAME[betView.sport] ?? betView.sport : '', betView.sort !== 'new' ? BET_SORTS.find((x) => x[0] === betView.sort)![1] : ''].filter(Boolean).join(', ');
+  return `<div class="sb-bf sb-bbar"><span class="sb-bfs"><b>${shown} bet${shown === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr">${betFilterBtn()}</div></div>`;
 }
 /** the Filter pop-up: bet type and sport, picked like chips; Show applies, Clear resets */
-let filterDraft = { kind: 'all' as BetKind, sport: 'all' };
+let filterDraft = { kind: 'all' as BetKind, sport: 'all', sort: 'new' as BetSort };
 let filterClose: (() => void) | null = null;
 function filterHtml() {
   const chip = (k: string, v: string, label: string, ic = '') => `<button type="button" class="fb-chip${(filterDraft as Record<string, string>)[k] === v ? ' on' : ''}" data-sb-fd="${k}:${c.esc(v)}">${ic}${c.esc(label)}</button>`;
-  return `<div class="lo sb-fpop"><h2>Filter bets</h2>
+  return `<div class="lo sb-fpop"><h2>Filter and sort</h2>
+    <div class="fb-sec"><small>Sort by</small><div class="fb-chips">${BET_SORTS.map(([k, l]) => chip('sort', k, l)).join('')}</div></div>
     <div class="fb-sec"><small>Bet type</small><div class="fb-chips">${BET_KINDS.map(([k, l]) => chip('kind', k, l)).join('')}</div></div>
     <div class="fb-sec"><small>Sport</small><div class="fb-chips">${chip('sport', 'all', 'All sports')}${betSports().map((x) => chip('sport', x, SPORT_NAME[x] ?? x, c.svg(SPORT_ICON[x] ?? 'sports'))).join('')}</div></div>
     <div class="lo-btns"><button type="button" class="lo-cancel" data-sb-fclear>Clear</button><button type="button" class="lo-go" data-sb-fgo>Show bets</button></div></div>`;
 }
 function openFilter() {
   if (!c.modal) return;
-  filterDraft = { kind: betView.kind, sport: betView.sport };
+  filterDraft = { kind: betView.kind, sport: betView.sport, sort: betView.sort };
   const { panel, close } = c.modal(filterHtml(), { onClose: () => (filterClose = null) });
   panel.classList.add('lo-panel', 'fb-panel');
   filterClose = close;
@@ -2532,7 +2531,7 @@ function betPass(b: Bet) {
   const back = b.status === 'open' ? ['To win', usd(win)] : b.status === 'lost' ? ['Returned', usd(0)] : [b.status === 'cashout' ? 'Cashed out' : 'Paid', usd(b.paid)];
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   return `<div class="wp ${b.status}${live ? ' live' : ''}">
-    <div class="wp-top"><i class="tk4-sh" aria-hidden="true"></i><span><span class="wp-k"><small>${c.esc(title)}</small>${st}</span><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<span class="wp-boost">${PARLAY_SVG}×${b.boost.toFixed(2)}</span>` : ''}<button type="button" class="wp-x" data-wp-close aria-label="Close">${c.svg('close')}</button></div>
+    <div class="wp-top"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>${c.esc(title)}</small>${st}</span><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<span class="wp-boost">${PARLAY_SVG}×${b.boost.toFixed(2)}</span>` : ''}<span class="wp-tools"><button type="button" class="wp-x" data-wp-share aria-label="Share to chat" title="Share to chat">${c.svg('share')}</button><button type="button" class="wp-x" data-wp-close aria-label="Close">${c.svg('close')}</button></span></div>
     <ul class="wp-legs">${b.legs.map((l) => passLeg(b, l)).join('')}</ul>
     <div class="wp-tear" aria-hidden="true"></div>
     <div class="wp-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w${b.status === 'lost' ? ' z' : ''}"><small>${back[0]}</small><b>${back[1]}</b></span></div>
@@ -2542,8 +2541,7 @@ function betPass(b: Bet) {
 }
 let pass: { id: string; panel: HTMLElement; close: () => void } | null = null;
 function passHtml(b: Bet) {
-  return `<div class="wpm-b" data-wp-body>${betPass(b)}</div>
-    <div class="lo-btns wpm-acts"><button type="button" class="lo-cancel" data-wp-share>Share</button><button type="button" class="lo-go" data-wp-again>Bet again</button></div>`;
+  return `<div class="wpm-b" data-wp-body>${betPass(b)}</div>`;
 }
 /** redraw the open ticket (live scores, cash out value) without moving it */
 function paintPass() {
@@ -3662,7 +3660,7 @@ export function initSports(ctx: SportsCtx) {
     if (pfp) return openParFilter(pfp.dataset.sbPfpop ?? '|');
     const pfd = t.closest<HTMLElement>('[data-sb-pfd]');
     if (pfd) {
-      const [k, v] = pfd.dataset.sbPfd!.split(':') as ['kind' | 'sport' | 'league', string];
+      const [k, v] = pfd.dataset.sbPfd!.split(':') as ['kind' | 'sport' | 'league' | 'sort', string];
       pDraft = { ...pDraft, [k]: v } as typeof pDraft;
       if (k === 'sport') pDraft.league = 'all';
       // the leagues follow the sport picked: redraw the pop-up's insides
@@ -3675,7 +3673,7 @@ export function initSports(ctx: SportsCtx) {
       pfd.closest('.fb-chips')?.querySelectorAll('.fb-chip').forEach((x) => x.classList.toggle('on', x === pfd));
       return;
     }
-    if (t.closest('[data-sb-pfclear]')) pDraft = { kind: 'all', sport: 'all', league: 'all' };
+    if (t.closest('[data-sb-pfclear]')) pDraft = { kind: 'all', sport: 'all', league: 'all', sort: 'top' };
     if (t.closest('[data-sb-pfgo], [data-sb-pfclear]')) {
       parView = { ...parView, ...pDraft };
       keep.set('parView', parView);
@@ -3685,26 +3683,17 @@ export function initSports(ctx: SportsCtx) {
     }
     const fd = t.closest<HTMLElement>('[data-sb-fd]');
     if (fd) {
-      const [k, v] = fd.dataset.sbFd!.split(':') as ['kind' | 'sport', string];
+      const [k, v] = fd.dataset.sbFd!.split(':') as ['kind' | 'sport' | 'sort', string];
       filterDraft = { ...filterDraft, [k]: v } as typeof filterDraft;
       fd.closest('.fb-chips')?.querySelectorAll('.fb-chip').forEach((x) => x.classList.toggle('on', x === fd));
       return;
     }
-    if (t.closest('[data-sb-fclear]')) filterDraft = { kind: 'all', sport: 'all' };
+    if (t.closest('[data-sb-fclear]')) filterDraft = { kind: 'all', sport: 'all', sort: 'new' };
     if (t.closest('[data-sb-fgo], [data-sb-fclear]')) {
-      betView = { ...betView, kind: filterDraft.kind, sport: filterDraft.sport };
+      betView = { ...betView, kind: filterDraft.kind, sport: filterDraft.sport, sort: filterDraft.sort };
       keep.set('betView', betView);
       filterClose?.();
       return c.rerender?.();
-    }
-    if (t.closest('[data-wp-again]') && pass) {
-      const b = bets.find((x) => x.id === pass!.id);
-      if (!b) return;
-      // the same picks back in the slip at today's prices (the slip checks each one is still on offer)
-      slip = b.legs.map((l) => ({ key: l.key, fid: l.fid, mid: l.mid, side: l.side, line: l.line, price: l.price, label: l.label, market: l.market, match: l.match, sport: l.sport, start: l.start }));
-      saveSlip();
-      pass.close();
-      return openSlip();
     }
     if (t.closest('[data-wp-share]') && pass) {
       const b = bets.find((x) => x.id === pass!.id);

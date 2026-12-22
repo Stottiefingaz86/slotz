@@ -1570,6 +1570,8 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.001
 .acs-nav button.on { color: var(--text); background: #232a31; }
 .acs-nav button.on::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #e8ecf0; }
 .acs-main { min-width: 0; }
+/* phones only: My Bets' Casino / Sports / Other above the status tabs; on a computer it stays at the top of the page */
+.acs-lead, .acs-nend { display: none; }
 .acs-main > .rp-stats { margin-bottom: 14px; }
 .acs-main .rt, .acs-main .rt-empty { margin-bottom: 0; }
 .ac-t .rt-row { grid-template-columns: 2fr 1.1fr 0.9fr 0.9fr 0.9fr 0.9fr; }
@@ -1578,6 +1580,12 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: 0.001
   .acs-b { grid-template-columns: 1fr; gap: 12px; }
   .acs-nav { position: static; flex-direction: row; overflow-x: auto; padding: 4px; border-radius: 14px; scrollbar-width: none; }
   .acs-nav button { flex: none; height: 40px; padding: 0 16px; border-radius: 10px; font-size: 14px; }
+  .acs-lead { display: block; }
+  .acs-lead .ac-kind { margin: 0; }
+  .acs-main > .ac-kind { display: none; }
+  /* Filter rides at the end of the tabs, staying in view while they scroll */
+  .acs-nend { display: flex; position: sticky; right: -4px; margin: -4px -4px -4px auto; padding: 4px 4px 4px 14px; background: linear-gradient(90deg, rgba(26, 31, 36, 0), #1a1f24 14px); }
+  .acs-nend .sb-bfb { height: 40px; width: 40px; padding: 0; justify-content: center; border-radius: 10px; }
   .acs-nav button.on { background: #e8ecf0; color: #12161a; }
   .acs-nav button.on::before { display: none; }
   .acs-h h1 { font-size: 24px; }

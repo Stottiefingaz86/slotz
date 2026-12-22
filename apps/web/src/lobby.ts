@@ -3,7 +3,7 @@ import { skel } from './skel.js';
 import { startI18n } from './i18n.js';
 import { LITE, startLite } from './lite.js';
 import { closePanel, flag, initPanel, onlineBadge, openPanel, panelOpen, shareBet, shareLevel, shareWin } from './panel.js';
-import { SPORTS_BET_TABS, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
+import { SPORTS_BET_TABS, betFilterBtn, boardCounts, homeCharts, homeFan, homeMix, parlayIcon, slipSize, navHead as sportsNavHead, sportsBetsBody, initSports, navRows as sportsNavRows, openSlip, render as renderSportsbook, slipCountBadge } from './sports.js';
 /** every Sports address: sports, sports/live, sports/football/nfl, sports/event/<id> */
 const isSports = (v: string) => v === 'sports' || v.startsWith('sports/');
 /**
@@ -2221,7 +2221,7 @@ function betKinds() {
 function accountPage(view: 'bets' | 'txs') {
   if (view === 'bets' && acct.filter.kind === 'sports') {
     const f = acct.filter.sports ?? 'all';
-    return acctShell('My Bets', 'bets', SPORTS_BET_TABS.map(([id, l]) => [`sports:${id}`, l, id === f]), betKinds() + sportsBetsBody(f), 'data-ac-sf');
+    return acctShell('My Bets', 'bets', SPORTS_BET_TABS.map(([id, l]) => [`sports:${id}`, l, id === f]), betKinds() + sportsBetsBody(f), 'data-ac-sf', betFilterBtn());
   }
   if (view === 'bets' && acct.filter.kind === 'other') {
     return acctShell('My Bets', 'bets', [['other:all', 'All', true]], `${betKinds()}<div class="rt-empty"><span class="rp-k big">${svg('bets')}</span><b>Nothing here yet</b><p>Raffle tickets, Booster Packs and scratch cards will show here.</p></div>`, 'data-ac-sf');
@@ -2303,11 +2303,13 @@ function friendsTable() {
   if (!friendCount && !pend.length) return `<div class="rt-empty"><span class="rp-k big">${svg('refer')}</span><b>No friends yet</b><p>Share your link and they’ll appear here as soon as they join.</p></div>`;
   return `<div class="rt"><div class="rt-row rt-h"><span>Friend</span><span>Joined</span><span>Last active</span><span class="rt-n">Wagered</span><span class="rt-n"><span class="af-long">Your commission</span><span class="af-short">Earned</span></span></div>${pendRows}${friendRows}</div>`;
 }
-function acctShell(title: string, icon: string, menu: [string, string, boolean][], body: string, attr: string) {
+function acctShell(title: string, icon: string, menu: [string, string, boolean][], body: string, attr: string, navEnd = '') {
+  // on phones My Bets leads with Casino / Sports / Other, then the status tabs (with Filter at their end) on one line
+  const lead = icon === 'bets' ? `<div class="acs-lead">${betKinds()}</div>` : '';
   return `<section class="acs">
     <header class="acs-h"><h1>${svg(icon)}${esc(title)}</h1><button class="acs-x" data-acs-close aria-label="Close">${svg('close')}</button></header>
     <div class="acs-b">
-      <nav class="acs-nav" aria-label="${esc(title)}">${menu.map(([k, l, on]) => `<button class="${on ? 'on' : ''}" ${attr}="${esc(k)}">${esc(l)}</button>`).join('')}</nav>
+      ${lead}<nav class="acs-nav${navEnd ? ' has-end' : ''}" aria-label="${esc(title)}">${menu.map(([k, l, on]) => `<button class="${on ? 'on' : ''}" ${attr}="${esc(k)}">${esc(l)}</button>`).join('')}${navEnd ? `<span class="acs-nend">${navEnd}</span>` : ''}</nav>
       <div class="acs-main">${body}</div>
     </div>
   </section>`;

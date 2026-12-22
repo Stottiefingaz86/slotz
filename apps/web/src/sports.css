@@ -2588,24 +2588,30 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .wpm-panel > .modal-x, .wpm-panel > .sheet-grip { display: none; }
 .wpm-b { max-height: calc(100dvh - 140px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 22px; }
 .wpm-b::-webkit-scrollbar { display: none; }
-.wpm-acts { margin-top: 10px; }
-.wp { border-radius: 22px; background: #20262c; overflow: hidden; }
-.wp-top { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 20px; color: #12161a; background: linear-gradient(115deg, #eef1f5, #d7dce3); }
-.wp-top > span { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+/* dark all through, with the ticket's topographic lines drawn in holographic foil (the holo picture seen through
+   the contour lines), a soft light from the top corner, and one slow sheen when it opens */
+.wp { position: relative; isolation: isolate; border-radius: 22px; overflow: hidden; background: #1c2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.wp::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--pk-holo) 30% 35% / 240% 240%; -webkit-mask: var(--bp-topo) center / cover no-repeat; mask: var(--bp-topo) center / cover no-repeat; opacity: .05; transition: opacity 450ms ease, background-position 1600ms ease; }
+/* subtle at rest; on hover the contour lines catch the light and the holo colours drift across them */
+@media (hover: hover) { .wp:hover::before { opacity: .2; background-position: 75% 65%; } }
+.wp::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, .07), transparent 70%); }
+.wp-top { position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px 10px 20px; }
+.wp-top .tk4-sh { mix-blend-mode: overlay; opacity: .5; }
+.wp-h { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
 .wp-k { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wp-k small { font-size: 12.5px; font-weight: 800; color: rgba(18, 22, 26, .6); }
-.wp-top b { font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.wp-st { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; background: #15191d; color: #e8ecf0; font-style: normal; font-size: 11.5px; font-weight: 800; }
+.wp-k small { font-size: 12.5px; font-weight: 800; color: var(--muted); }
+.wp-top b { font-size: 32px; font-weight: 900; font-style: italic; letter-spacing: -.02em; line-height: 1.05; color: #f3f5f7; font-variant-numeric: tabular-nums; }
+.wp-st { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: #e8ecf0; font-style: normal; font-size: 11.5px; font-weight: 800; }
 .wp-st i { width: 6px; height: 6px; border-radius: 50%; background: #ff5a5f; }
-.wp-st.won { color: var(--win, #3ddc84); }
+.wp-st.won { color: var(--win, #3ddc84); background: rgba(61, 220, 132, .12); }
 .wp-st.open { color: #f5c451; }
-.wp-boost { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: #15191d; color: #f3f5f7; font-size: 12px; font-weight: 800; }
+.wp.lost .wp-top b { color: var(--text-2); }
+.wp-boost { position: relative; align-self: center; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: #f3f5f7; font-size: 12px; font-weight: 800; }
 .wp-boost svg { width: 14px; height: 14px; }
-.wp-x { position: relative; align-self: flex-start; flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -4px 0 0; border: 0; border-radius: 50%; background: rgba(18, 22, 26, .07); color: rgba(18, 22, 26, .6); cursor: pointer; transition: background-color 150ms, color 150ms; }
-.wp-x:hover { background: rgba(18, 22, 26, .14); color: #12161a; }
-.wp-x .ic, .wp-x svg { width: 13px; height: 13px; }
-.wp.won .wp-top { background: linear-gradient(115deg, #e6fbef, #bfe9d0); }
-.wp.lost .wp-top { background: linear-gradient(115deg, #d9dde2, #b9c0c8); }
+.wp-tools { position: relative; display: flex; flex-direction: row; gap: 6px; flex: none; }
+.wp-x { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .06); color: var(--text-2); cursor: pointer; transition: background-color 150ms, color 150ms; }
+.wp-x:hover { background: rgba(255, 255, 255, .12); color: var(--text); }
+.wp-x .ic, .wp-x svg { width: 15px; height: 15px; }
 .wp-legs { list-style: none; margin: 0; padding: 6px 20px; }
 .wl { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 0; }
 .wl + .wl { border-top: 1px solid rgba(255, 255, 255, .05); }
@@ -2643,3 +2649,10 @@ img.sb-bd { background: transparent; box-shadow: none; object-fit: contain; }
 .sb-par-ic svg, .sb-par-ic .ic { width: 13px; height: 13px; }
 .sb-par2.sgp .sb-tag { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sb-par2.sgp .sb-tag .bs-sgpt { margin-right: 2px; }
+
+/* Filter as an icon button: the count of what's on sits on its corner */
+.sb-bfb.ico { position: relative; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 12px; }
+.sb-bfb.ico svg { width: 18px; height: 18px; }
+.sb-bfb.ico i { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; font-size: 10.5px; }
+/* phones: My Bets' Filter is at the end of the tabs, so the count row goes */
+@media (max-width: 899px) { .acs-main .sb-bbar { display: none; } }
