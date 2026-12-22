@@ -17,6 +17,8 @@ type Res = {
   happened: { draws: { no: number; winners: number; prizeUsd: number; won: number }[]; tips: { from: string; amountUsd: number; at: number }[]; games: string[]; tours?: { name: string; rank: number; prizeUsd: number; at: number }[] };
 };
 type Game = { id: string; name: string; thumb?: string; tile?: string };
+/** a sports bet as My Bets gets it (dollars): only what Since you left needs */
+type SportsBet = { id: string; stake: number; paid: number; dec: number; status: 'open' | 'won' | 'lost' | 'push' | 'cashout'; settledAt?: number; legs: { label: string; line?: number; mid: string; fid: string }[] };
 type Note = { id: string; kind?: string; title: string; body: string; at: number; go?: string };
 // each notification wears the icon of what it's about, not a bell for everything
 const NOTE_ICON: Record<string, string> = { raffle: 'ticket', promo: 'promos', level: 'crown', deposit: 'wallet', rain: 'coin', friend: 'refer', race: 'races', account: 'shield', spins: 'slots', team: 'users' };
@@ -107,6 +109,22 @@ export function openCheckIn() {
   void showCheckIn(get('since') || Date.now() - 86_400_000, 0, true);
 }
 
+/** the sports bets graded while they were away (none if the sportsbook can't be reached: the welcome never waits on it) */
+async function sportsGraded(since: number): Promise<SportsBet[]> {
+  try {
+    const list = await Promise.race([c.call<SportsBet[]>('sportsMyBets', {}), new Promise<never>((_, no) => setTimeout(() => no(new Error('slow')), 4000))]);
+    return (Array.isArray(list) ? list : []).filter((b) => b.status !== 'open' && (b.settledAt ?? 0) >= since).sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0));
+  } catch {
+    return [];
+  }
+}
+const betTitle = (b: SportsBet) => {
+  if (b.legs.length > 1) return new Set(b.legs.map((l) => l.fid)).size === 1 ? `${b.legs.length}-leg same game parlay` : `${b.legs.length}-leg parlay`;
+  const l = b.legs[0];
+  if (!l) return 'Your bet';
+  const ln = l.line === undefined ? '' : /total|^at|tt|h1t/.test(l.mid) ? ` ${l.line}` : ` ${l.line > 0 ? '+' : ''}${l.line}`;
+  return l.label + ln;
+};
 async function showCheckIn(since: number, delay: number, asked = false) {
   if (openNow) return;
   openNow = true;
@@ -114,10 +132,11 @@ async function showCheckIn(since: number, delay: number, asked = false) {
   // one pop-up at a time: wait for the game or the other pop-up to close (unless they asked for it)
   for (let i = 0; !asked && i < 120 && c.busy(); i++) await new Promise((r) => setTimeout(r, 2000));
   let d: Res | undefined;
+  let graded: SportsBet[] = [];
   // a slow or redeploying server shouldn't lose the welcome: try again a few times
   for (let i = 0; i < 4 && !d; i++) {
     try {
-      d = await c.call<Res>('checkIn', { since });
+      [d, graded] = await Promise.all([c.call<Res>('checkIn', { since }), graded.length ? Promise.resolve(graded) : sportsGraded(since)]);
     } catch {
       if (i < 3) await new Promise((r) => setTimeout(r, 15_000 * (i + 1)));
     }
@@ -130,10 +149,10 @@ async function showCheckIn(since: number, delay: number, asked = false) {
     set('since', since);
   }
   set('active', Date.now());
-  render(d, since);
+  render(d, since, graded);
 }
 
-function render(d: Res, since: number) {
+function render(d: Res, since: number, graded: SportsBet[] = []) {
   const { esc, svg } = c;
   const notes = c.notesSince(since);
   const unread = c.unread();
@@ -201,6 +220,21 @@ function render(d: Res, since: number) {
   // tournaments they played that finished while they were away: where they came, and the prize if they won one
   for (const t of d.happened.tours ?? [])
     items.push({ at: t.at, act: 'data-view', val: 'tournaments', html: `<span class="ci-dot ${t.prizeUsd ? 'win' : ''}">${svg('trophy')}</span><span><b>${t.prizeUsd ? `You won ${usd(t.prizeUsd, true)} in ${esc(t.name)}` : `${esc(t.name)}: you finished ${ord(t.rank)}`}</b><small>${t.prizeUsd ? `Finished ${ord(t.rank)}. It’s in your balance.` : 'The top 10 share the pool. See the next one'}</small></span>` });
+  // sports bets graded while they were away: winners one by one (up to three), then the rest in one line
+  const wins = graded.filter((b) => b.status === 'won');
+  for (const b of wins.slice(0, 3))
+    items.push({ at: b.settledAt ?? Date.now(), act: 'data-view', val: 'sports/my-bets', html: `<span class="ci-dot win">${svg('check')}</span><span><b>${esc(betTitle(b))} won ${usd(b.paid - b.stake, true)}</b><small>${usd(b.paid, true)} paid to your balance at ${b.dec >= 2 ? `+${Math.round((b.dec - 1) * 100)}` : `-${Math.round(100 / (b.dec - 1))}`}</small></span>` });
+  const rest = graded.filter((b) => !wins.slice(0, 3).includes(b));
+  if (rest.length === 1) {
+    const b = rest[0]!;
+    const what = b.status === 'lost' ? `lost. Stake ${usd(b.stake, true)}` : b.status === 'cashout' ? `cashed out for ${usd(b.paid, true)}` : b.status === 'push' ? `pushed: ${usd(b.stake, true)} back` : `won ${usd(b.paid - b.stake, true)}`;
+    items.push({ at: b.settledAt ?? Date.now(), act: 'data-view', val: 'sports/my-bets', html: `<span class="ci-dot ${b.status === 'won' ? 'win' : ''}">${svg('bets')}</span><span><b>${esc(betTitle(b))}</b><small>Graded while you were away: ${what}</small></span>` });
+  } else if (rest.length > 1) {
+    const back = rest.reduce((a, b) => a + (b.status === 'lost' ? 0 : b.paid), 0);
+    const count = (k: SportsBet['status'], w: string) => { const n = rest.filter((b) => b.status === k).length; return n ? `${n} ${w}` : ''; };
+    const parts = [count('won', 'won'), count('lost', 'lost'), count('cashout', 'cashed out'), count('push', 'pushed')].filter(Boolean).join(', ');
+    items.push({ at: rest[0]!.settledAt ?? Date.now(), act: 'data-view', val: 'sports/my-bets', html: `<span class="ci-dot ${back ? 'win' : ''}">${svg('bets')}</span><span><b>${wins.length ? `${rest.length} more sports bets graded` : `${rest.length} sports bets graded`}</b><small>${parts}${back ? `. ${usd(back, true)} back to your balance` : ''}. See them in My Bets</small></span>` });
+  }
   for (const t of d.happened.tips) items.push({ at: t.at, html: `<span class="ci-dot win">${svg('gift')}</span><span><b>${esc(t.from)} tipped you ${usd(t.amountUsd, true)}</b><small>${ago(t.at)}</small></span>` });
   for (const id of d.happened.games.slice(0, 4)) {
     const g = byId(id);
