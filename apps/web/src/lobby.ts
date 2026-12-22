@@ -4332,11 +4332,15 @@ function openSearch() {
     const mine = [...new Set([...state.recent, ...state.favs])].map(byId).filter((g): g is LobbyGame => !!g && g.status === 'live');
     const forYou = [...mine, ...live.filter((g) => !mine.includes(g))].slice(0, 12);
     const trending = [...live].sort((a, b) => scratchLast(a) - scratchLast(b) || hash(a.id) - hash(b.id)).slice(0, 12);
+    // sports first when the box is empty: what's live and what's trending, prices tappable
+    const sh = sbOpen() ? sportsSearch('', true) : { html: '', count: 0, loading: false };
     body.innerHTML =
       (q.length === 1 ? `<div class="sx-hint">Search requires at least 2 characters</div>` : '') +
+      (sh.count ? `<div class="sx-sports sx-home">${sh.html}</div>` : '') +
       row('sx-you', 'Games For You', 'fire', forYou.map(tile).join('')) +
       row('sx-trend', 'Trending Games', 'trending', trending.map(tile).join(''));
     updateArrows();
+    if (sh.loading) setTimeout(() => input.isConnected && !input.value.trim() && draw(), 700);
   };
   draw();
   input.addEventListener('input', draw);

@@ -112,7 +112,6 @@ const openSports = new Set<string>(keep.get<string[]>('open', []));
 const LIVE_SVG = '<svg class="ic sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const BACK = () => `<button type="button" class="sb-back" data-sb-back aria-label="Back">${c.svg('chevl')}</button>`;
 const UPDOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const SORT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 /** a bin: clears the slip (asks first) */
 const TRASH = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GEAR_SVG = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.9a1.8 1.8 0 0 1 3.4 0l.3 1a1.8 1.8 0 0 0 2.6 1l.9-.5a1.8 1.8 0 0 1 2.4 2.4l-.5.9a1.8 1.8 0 0 0 1 2.6l1 .3a1.8 1.8 0 0 1 0 3.4l-1 .3a1.8 1.8 0 0 0-1 2.6l.5.9a1.8 1.8 0 0 1-2.4 2.4l-.9-.5a1.8 1.8 0 0 0-2.6 1l-.3 1a1.8 1.8 0 0 1-3.4 0l-.3-1a1.8 1.8 0 0 0-2.6-1l-.9.5a1.8 1.8 0 0 1-2.4-2.4l.5-.9a1.8 1.8 0 0 0-1-2.6l-1-.3a1.8 1.8 0 0 1 0-3.4l1-.3a1.8 1.8 0 0 0 1-2.6l-.5-.9a1.8 1.8 0 0 1 2.4-2.4l.9.5a1.8 1.8 0 0 0 2.6-1ZM15.2 12a3.2 3.2 0 1 0-6.4 0 3.2 3.2 0 0 0 6.4 0Z" fill="currentColor" fill-rule="evenodd"/></svg>';
@@ -1142,9 +1141,9 @@ function parlayCard(p: Parlay) {
     <footer><span class="sb-pays">$10 pays <b>${usd(10 * p.dec)}</b></span><button type="button" class="sb-padd${allIn ? ' on' : ''}" data-sb-parlay="${c.esc(p.legs.map((l) => pickKey(l.f.id, l.o.id)).join(','))}">${allIn ? `${c.svg('check')}Added` : `Add ${p.legs.length} legs`}</button></footer></article>`;
 }
 /** the Parlays page (all sports, or one sport's tab): the same quiet bar as My Bets, Filter and Sort */
-function parlaysPage(sport?: string, league?: string) {
+function parlaysPage(sport?: string, league?: string, head?: string) {
   const all = parlaysOf(sport, league);
-  if (!all.length) return empty('No parlays right now', 'Parlays appear once a few games are scheduled.');
+  if (!all.length) return `${head ? `<header class="sb-ph"><h1>${c.esc(head)}</h1></header>` : ''}${empty('No parlays right now', 'Parlays appear once a few games are scheduled.')}`;
   const sp = sport ? 'all' : parView.sport, lg = league ? 'all' : parView.league;
   const sorts: Record<PSort, (a: Parlay, b: Parlay) => number> = { top: () => 0, pays: (a, b) => b.dec - a.dec, safe: (a, b) => a.dec - b.dec, soon: (a, b) => a.start - b.start };
   const list = all
@@ -1154,7 +1153,9 @@ function parlaysPage(sport?: string, league?: string) {
     .sort(sorts[parView.sort] ?? sorts.top);
   const on = (parView.kind !== 'all' ? 1 : 0) + (sp !== 'all' ? 1 : 0) + (lg !== 'all' ? 1 : 0) + (parView.sort !== 'top' ? 1 : 0);
   const what = [parView.kind !== 'all' ? P_KINDS.find((x) => x[0] === parView.kind)![1] : '', sp !== 'all' ? SPORT_NAME[sp] ?? sp : '', lg !== 'all' ? leagueOf(lg)?.short ?? lg : '', parView.sort !== 'top' ? P_SORTS.find((x) => x[0] === parView.sort)![1] : ''].filter(Boolean).join(', ');
-  const bar = `<div class="sb-bf"><span class="sb-bfs"><b>${list.length} parlay${list.length === 1 ? '' : 's'}</b>${what ? `<small>${c.esc(what)}</small>` : ''}</span><div class="sb-bfr"><button type="button" class="sb-bfb ico${on ? ' set' : ''}" data-sb-pfpop="${c.esc(sport ?? '')}|${c.esc(league ?? '')}" aria-haspopup="dialog" aria-label="Filter and sort" title="Filter and sort">${FILTER_SVG}${on ? `<i>${on}</i>` : ''}</button></div></div>`;
+  // just the Filter icon (its badge counts what's set): beside the page title, or on its own line in a sport's tab
+  const btn = `<button type="button" class="sb-bfb ico${on ? ' set' : ''}" data-sb-pfpop="${c.esc(sport ?? '')}|${c.esc(league ?? '')}" aria-haspopup="dialog" aria-label="Filter and sort${what ? `: ${c.esc(what)}` : ''}" title="Filter and sort${what ? `: ${c.esc(what)}` : ''}">${FILTER_SVG}${on ? `<i>${on}</i>` : ''}</button>`;
+  const bar = head ? `<header class="sb-ph"><h1>${c.esc(head)}</h1><span class="sb-phr">${btn}</span></header>` : `<div class="sb-bf sb-bfe">${btn}</div>`;
   return `${bar}${list.length ? `<div class="sb-grid3">${list.map(parlayCard).join('')}</div>` : `<div class="rt-empty"><b>No parlays match these filters</b><p>Try another type, sport or league.</p><button type="button" class="sb-btn" data-sb-pfclear>Show all parlays</button></div>`}`;
 }
 let pDraft = { kind: 'all' as PKind | 'all', sport: 'all', league: 'all', sort: 'top' as PSort };
@@ -1708,7 +1709,9 @@ function futureFull(fu: FeedFuture) {
       return `<div class="sb-ffr"><span class="sb-ffn">${i + 1}</span>${futMark(o, 'sm')}<span class="sb-fft"><b${o.player && !/^#3a3f4a$/i.test(o.team.color) ? ` title="${c.esc(o.team.name)}"` : ''}>${c.esc(futName(o))}</b><span class="sb-ffb"><i style="width:${Math.max(2, (o.chance / max) * 100)}%"></i></span></span><span class="sb-ffp">${oddsFmt === 'percent' ? '' : o.chance < 0.01 ? '<1%' : pctOf(o.chance)}${Math.abs(mv) >= 0.1 ? `<small class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv).toFixed(1)}</small>` : ''}</span><button type="button" class="sb-c sb-fc${inSlip(k) ? ' on' : ''}" data-pick="${c.esc(k)}"><b>${odds(o.price)}</b></button></div>`;
     })
     .join('');
-  return `<article class="sb-ffull"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} ${futNoun(fu)}</small></header><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</article>`;
+  // folds like the event page's market cards: tap the header to close or open it (remembered as you browse)
+  const shut = !(mkOpen.get(`fut:${fu.id}`) ?? true);
+  return `<article class="sb-ffull${shut ? ' shut' : ''}" data-fold="fut:${c.esc(fu.id)}"><header>${lg ? `<button type="button" class="sb-tcl sb-lglink" data-view="sports/${fu.sport}/${lg.id}">${lgMark(lg, fu.sport)}${c.esc(lg.name)}</button>` : `<span class="sb-tcl">${c.svg(SPORT_ICON[fu.sport]!)}</span>`}<h3>${c.esc(fu.name)}</h3><small>${fu.outcomes.length} ${futNoun(fu)}</small></header><div class="fold"><div class="fold-in"><div class="sb-ffg">${rows}</div>${fu.outcomes.length > 12 ? `<button type="button" class="sb-fall" data-sb-fut-more="${c.esc(fu.id)}">${all ? 'Show fewer' : `Show all ${fu.outcomes.length}`}${c.svg(all ? 'chevl' : 'chev', 'ic')}</button>` : ''}</div></div></article>`;
 }
 /** a small game card for the shelves: who's playing, the score or start, each side's chance and price */
 function miniCard(f: FeedFixture) {
@@ -1954,6 +1957,11 @@ type SortKey = 'time' | 'close' | 'movers';
 let sportSort: SortKey = 'time' as SortKey;
 let sportViewFor = '';
 const SORTS: [SortKey, string][] = [['time', 'Start time'], ['close', 'Closest calls'], ['movers', 'Biggest movers']];
+let gDraft = 'time' as SortKey;
+let gClose: (() => void) | null = null;
+const gFilterHtml = () => `<div class="lo sb-fpop"><h2>Filter and sort</h2>
+    <div class="fb-sec"><small>Sort games by</small><div class="fb-chips">${SORTS.map(([k, l]) => `<button type="button" class="fb-chip${gDraft === k ? ' on' : ''}" data-sb-gfd="${k}">${c.esc(l)}</button>`).join('')}</div></div>
+    <div class="lo-btns"><button type="button" class="lo-cancel" data-sb-gfclear>Clear</button><button type="button" class="lo-go" data-sb-gfgo>Show games</button></div></div>`;
 function sorted(list: FeedFixture[]) {
   if (sportSort === 'close') return [...list].sort((a, b) => Math.abs(a.chance[0]! - 0.5) - Math.abs(b.chance[0]! - 0.5));
   if (sportSort === 'movers') return [...list].sort((a, b) => Math.abs(b.move ?? 0) - Math.abs(a.move ?? 0));
@@ -1997,7 +2005,8 @@ function sportPage(sport: string, league?: string) {
   ];
   const title2 = lg ? lg.name : sp.name;
   const star = lg ? heart(lg.id, lg.name) : heart('sp:' + sport, sp.name);
-  const sortMenu = `<span class="sb-sortw"><button type="button" class="sb-sorti${sportSort !== 'time' ? ' set' : ''}" data-sb-sortb aria-haspopup="menu" aria-label="Sort games: ${c.esc(SORTS.find((x) => x[0] === sportSort)![1])}" data-tip="Sort">${SORT_SVG}</button><span class="sb-sortm" data-sb-sortm hidden role="menu">${SORTS.map(([k, l]) => `<button type="button" role="menuitemradio" aria-checked="${k === sportSort}" data-sb-sort="${k}">${c.esc(l)}${k === sportSort ? c.svg('check') : ''}</button>`).join('')}</span></span>`;
+  // the same Filter button as everywhere else (My Bets, Parlays): it opens the Filter and sort pop-up
+  const sortMenu = `<button type="button" class="sb-bfb ico${sportSort !== 'time' ? ' set' : ''}" data-sb-gfpop aria-haspopup="dialog" aria-label="Filter and sort: ${c.esc(SORTS.find((x) => x[0] === sportSort)![1])}" title="Filter and sort">${FILTER_SVG}${sportSort !== 'time' ? '<i>1</i>' : ''}</button>`;
   const head = `<header class="sb-ph"><h1>${c.esc(title2)}${sportView !== 'games' ? `<span> · ${c.esc(views.find((v) => v[0] === sportView)?.[1] ?? '')}</span>` : ''}</h1>${star}</header>
     <nav class="sb-views" aria-label="Markets">${views.map(([k, l, n]) => `<button type="button" class="${k === sportView ? 'on' : ''}" data-sb-v="${k}">${k === 'live' && n ? '<i class="sb-ldot"></i>' : ''}${l}${(k === 'futures' || k === 'boosts') && n ? `<small>${n}</small>` : ''}</button>`).join('')}${sportView === 'games' || sportView === 'spreads' || sportView === 'totals' || sportView === 'goals' || sportView === 'btts' ? sortMenu : ''}</nav>
     ${leagueTiles(sport, league)}`;
@@ -2492,6 +2501,8 @@ function legMark(l: { fid: string; label: string; side?: string }, r?: string) {
       [f.home, f.away].find((x) => { const w = l.label.split(/ [+-]?\d/)[0]!.trim(); return w.length >= 4 && x.name.includes(w); });
   return t ? { html: badge(t, 'sm'), cls: ' tm' } : f ? { html: c.svg(SPORT_ICON[f.sport] ?? 'sports'), cls: ' sp' } : { html: '', cls: '' };
 }
+const BET_PER = 20;
+let betPage = 0, betPageFor = '';
 export function sportsBetsBody(filter: string) {
   settleBets();
   const byStatus = (b: Bet) => (filter === 'open' ? b.status === 'open' : filter === 'live' ? isLiveBet(b) : filter === 'won' ? b.status === 'won' : filter === 'lost' ? b.status === 'lost' : filter === 'cashout' ? b.status === 'cashout' : true);
@@ -2510,7 +2521,14 @@ export function sportsBetsBody(filter: string) {
   const bar = bets.length ? betBar(list.length) : '';
   if (!list.length && narrowed && bets.length) return `${stats}${bar}<div class="rt-empty"><span class="rp-k big">${c.svg('bets')}</span><b>No bets match these filters</b><p>Try another type or sport, or show everything.</p><button type="button" class="sb-btn" data-sb-bf="clear:1">Show all bets</button></div>`;
   if (!list.length) return `${stats}${bar}<div class="rt-empty"><span class="rp-k big">${c.svg('bets')}</span><b>${filter === 'open' ? 'No pending bets' : filter === 'live' ? 'Nothing live right now' : 'No sports bets here yet'}</b><p>Pick a price on any game, enter a stake and place it. Your bets show here with live scores.</p><button type="button" class="sb-btn" data-view="sports">Find a game</button></div>`;
-  return `${stats}${bar}<div class="sb-btab"><div class="sb-btr sb-bth"><span>Date</span><span>Description</span><span>Type</span><span class="n">Odds</span><span class="n">Stake</span><span class="n">To win</span><span>Status</span><span></span></div>${list.map(betRow).join('')}</div>${preview() ? '<p class="sb-pnote">Local preview: sports bets use a play balance on this device. <button type="button" class="sb-lnk" data-sb-reset>Reset to $1,000</button></p>' : ''}`;
+  // 20 a page, the casino tab's pager; a new tab, filter or sort starts again at page one
+  const sig = `${filter}|${betView.kind}|${betView.sport}|${betView.sort}`;
+  if (sig !== betPageFor) (betPageFor = sig), (betPage = 0);
+  const pages = Math.max(1, Math.ceil(list.length / BET_PER));
+  betPage = Math.min(betPage, pages - 1);
+  const from = betPage * BET_PER, shown = list.slice(from, from + BET_PER);
+  const pager = pages < 2 ? '' : `<nav class="ac-pager" aria-label="Pages"><span class="ac-pg-of">${from + 1}–${from + shown.length} of ${list.length.toLocaleString('en-US')} bets</span><div class="ac-pg-b"><button class="ac-pg prev" data-sb-bpg="${betPage - 1}" ${betPage <= 0 ? 'disabled' : ''} aria-label="Previous page">${c.svg('chev')}<span>Previous</span></button><span class="ac-pg-n">${betPage + 1} / ${pages}</span><button class="ac-pg" data-sb-bpg="${betPage + 1}" ${betPage >= pages - 1 ? 'disabled' : ''} aria-label="Next page"><span>Next</span>${c.svg('chev')}</button></div></nav>`;
+  return `${stats}${bar}<div class="sb-btab"><div class="sb-btr sb-bth"><span>Date</span><span>Description</span><span>Type</span><span class="n">Odds</span><span class="n">Stake</span><span class="n">To win</span><span>Status</span><span></span></div>${shown.map(betRow).join('')}</div>${pager}${preview() ? '<p class="sb-pnote">Local preview: sports bets use a play balance on this device. <button type="button" class="sb-lnk" data-sb-reset>Reset to $1,000</button></p>' : ''}`;
 }
 function statusPill(b: Bet) {
   const live = b.status === 'open' && b.legs.some((l) => fixtureNow(l.fid)?.status === 'live');
@@ -2633,7 +2651,7 @@ function betPass(b: Bet) {
   const at = (t: number) => `${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   // the banners' foil: nothing at rest, the topographic lines and a soft light following the pointer on hover
   return `<div class="wp sb-lit ${b.status}${live ? ' live' : ''}">
-    <div class="wp-top"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>${c.esc(title)}</small>${st}</span><b>${asOdds(b.dec)}</b></span>${b.boost && b.boost > 1 ? `<span class="wp-boost">${PARLAY_SVG}×${b.boost.toFixed(2)}</span>` : ''}<span class="wp-tools"><button type="button" class="wp-x" data-wp-share aria-label="Share to chat" title="Share to chat">${c.svg('share')}</button><button type="button" class="wp-x" data-wp-close aria-label="Close">${c.svg('close')}</button></span></div>
+    <div class="wp-top"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>${c.esc(title)}</small>${st}</span><b>${asOdds(b.dec)}</b>${b.boost && b.boost > 1 ? `<span class="wp-boost">${parlayIcon()}<span>Parlay Boost</span><em>+${Math.round((b.boost - 1) * 100)}%</em></span>` : ''}</span><span class="wp-tools"><button type="button" class="wp-x" data-wp-share aria-label="Share to chat" title="Share to chat">${c.svg('share')}</button><button type="button" class="wp-x" data-wp-close aria-label="Close">${c.svg('close')}</button></span></div>
     <ul class="wp-legs">${b.legs.map((l) => passLeg(b, l)).join('')}</ul>
     <div class="wp-tear" data-wp-tear aria-hidden="true"></div>
     <div class="wp-sum"><span><small>Stake</small><b>${usd(b.stake)}</b></span><span class="w${b.status === 'lost' ? ' z' : ''}"><small>${back[0]}</small><b>${back[1]}</b></span></div>
@@ -2909,6 +2927,40 @@ function marketsHtml(f: FeedFixture, ms: FeedMarket[], ctr = { n: 0 }) {
 /** players opened or shut by hand (true: open); otherwise only the first is open */
 const ppOpen = new Map<string, boolean>();
 let ppQ = '';
+/** the All tab's search: every market, pick and player in the game, filtered as you type */
+let mkQ = '';
+function filterMarkets(root0: ParentNode) {
+  const box = root0.querySelector<HTMLElement>('[data-sb-markets]') ?? (root0 as HTMLElement);
+  if (!box.querySelector('[data-sb-mq]')) return;
+  const q = mkQ.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = q.split(/\s+/).filter(Boolean);
+  const hit = (el: Element) => { const t = (el.textContent ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return words.every((w) => t.includes(w)); };
+  // a market card matches on its name or any pick in it; a player matches on their name or their lines
+  box.querySelectorAll<HTMLElement>('section[data-fold]').forEach((sec) => {
+    if (sec.querySelector('[data-pp-name]')) return;
+    const on = !words.length || hit(sec);
+    sec.hidden = !on;
+    // a match inside a shut card opens it, so what matched can be seen
+    if (on && words.length) sec.classList.remove('shut');
+  });
+  box.querySelectorAll<HTMLElement>('[data-pp-name]').forEach((pl) => (pl.hidden = !!words.length && !hit(pl)));
+  box.querySelectorAll<HTMLElement>('[data-pp-team]').forEach((t) => (t.hidden = !!words.length && !t.querySelector('[data-pp-name]:not([hidden])')));
+  // a heading goes when everything under it has
+  box.querySelectorAll<HTMLElement>('h3.mk-gh').forEach((h) => {
+    let n = h.nextElementSibling, any = false;
+    while (n && !n.matches('h3.mk-gh')) {
+      if (!(n as HTMLElement).hidden && n.matches('section, .pp, [data-pp-team]')) any = any || !(n.matches('.pp') && !n.querySelector('[data-pp-name]:not([hidden]), section[data-fold]:not([hidden])'));
+      n = n.nextElementSibling;
+    }
+    h.hidden = !!words.length && !any;
+  });
+  const none = box.querySelector<HTMLElement>('[data-mk-none]');
+  if (none) {
+    none.hidden = !words.length || !!box.querySelector('h3.mk-gh:not([hidden])');
+    const qt = none.querySelector('[data-mk-qt]');
+    if (qt) qt.textContent = mkQ;
+  }
+}
 const ppHit = (name: string) => !ppQ.trim() || name.toLowerCase().includes(ppQ.trim().toLowerCase());
 /** a prop's player; an older server only names them in the market ("Name · ABB points") */
 function playerIn(f: FeedFixture, m: FeedMarket): FeedPlayer | null {
@@ -3092,6 +3144,7 @@ function eventPage(id: string) {
     evGroupFor = id;
     evGroup = 'all';
     ppQ = '';
+    mkQ = '';
   }
   const lg = leagueOf(f.league);
   const d = ev?.detail;
@@ -3103,7 +3156,9 @@ function eventPage(id: string) {
     ? empty('This game is over', f.score ? `Final score: ${f.home.short} ${f.score.home}, ${f.away.short} ${f.score.away}.` : 'Bets on it have been settled.')
     : (() => {
         const ctr = { n: 0 }; // the first two cards of the tab open, across its groups
-        return g.id === 'all' ? groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${groupHtml(f, x, ctr)}`).join('') : groupHtml(f, g, ctr);
+        return g.id === 'all'
+          ? `<label class="pp-q mk-q">${c.svg('search')}<input data-sb-mq type="search" placeholder="Search markets: corners, first half, a player…" value="${c.esc(mkQ)}" autocomplete="off" spellcheck="false" aria-label="Search markets"></label><p class="pp-none" data-mk-none hidden>No market matches “<span data-mk-qt></span>”. Try another word, or clear the search.</p>` + groups0.map((x) => `<h3 class="mk-gh">${c.esc(x.name)}</h3>${groupHtml(f, x, ctr)}`).join('')
+          : groupHtml(f, g, ctr);
       })() +
       (!ev || d?.loading ? `<p class="sk-note"><i class="sk-spin"></i>Loading more markets</p>${marketsSkel(2)}` : '') +
       // in play, the books often offer only the main lines; say so, so a short list doesn't look broken
@@ -3237,7 +3292,7 @@ function pageHtml(v: string) {
     main = `<header class="sb-ph"><h1>Odds boosts</h1></header>${boostsOf().length ? `<div class="sb-grid3">${boostsOf().map(boostCard).join('')}</div>` : empty('No boosts right now', 'New boosts land every day.')}`;
     withRail = true;
   } else if (sub === 'parlays') {
-    main = `<header class="sb-ph"><h1>Popular parlays</h1></header>${parlaysPage()}`;
+    main = parlaysPage(undefined, undefined, 'Popular parlays');
     withRail = true;
   }
   else if (sub === 'my-bets') {
@@ -3266,6 +3321,7 @@ function paint(refresh: boolean) {
   }
   if (!refresh) {
     root.innerHTML = pageHtml(view);
+    if (mkQ) filterMarkets(root);
     requestAnimationFrame(() => (railEnds(), railStuck()));
     requestAnimationFrame(wireTabs);
     requestAnimationFrame(markMoves);
@@ -3301,11 +3357,14 @@ function paint(refresh: boolean) {
         paint(false);
         return;
       }
-      // the player search keeps its focus and caret through a refresh
-      const pq = document.activeElement instanceof HTMLInputElement && document.activeElement.matches('[data-sb-pq]') ? document.activeElement.selectionStart : null;
+      // the player and market searches keep their focus and caret through a refresh
+      const act = document.activeElement instanceof HTMLInputElement && document.activeElement.matches('[data-sb-pq], [data-sb-mq]') ? document.activeElement : null;
+      const pq = act ? act.selectionStart : null;
+      const which = act?.matches('[data-sb-mq]') ? '[data-sb-mq]' : '[data-sb-pq]';
       swap('[data-sb-markets]');
+      filterMarkets(root!);
       if (pq !== null) {
-        const inp = root!.querySelector<HTMLInputElement>('[data-sb-pq]');
+        const inp = root!.querySelector<HTMLInputElement>(which);
         if (inp && document.activeElement !== inp) {
           inp.focus({ preventScroll: true });
           inp.setSelectionRange(pq, pq);
@@ -3429,6 +3488,10 @@ export function initSports(ctx: SportsCtx) {
   }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
+    if (t.matches?.('[data-sb-mq]')) {
+      mkQ = t.value;
+      return filterMarkets(t.closest('[data-sb-markets]') ?? document);
+    }
     if (!t.matches?.('[data-sb-pq]')) return;
     ppQ = t.value;
     filterProps(t.closest('[data-sb-markets]') ?? document);
@@ -3557,13 +3620,29 @@ export function initSports(ctx: SportsCtx) {
       if (root?.isConnected) paint(false);
       return;
     }
-    const sb2 = t.closest<HTMLElement>('[data-sb-sortb]');
-    const sm = document.querySelector<HTMLElement>('[data-sb-sortm]');
-    if (sb2 && sm) {
+    // a sport or league page's Filter and sort pop-up: the games' order, as chips
+    if (t.closest('[data-sb-gfpop]') && c.modal) {
       e.preventDefault();
-      sm.hidden = !sm.hidden;
+      gDraft = sportSort;
+      const m = c.modal(gFilterHtml(), { onClose: () => (gClose = null) });
+      m.panel.classList.add('lo-panel', 'fb-panel');
+      gClose = m.close;
       return;
     }
+    const gfd = t.closest<HTMLElement>('[data-sb-gfd]');
+    if (gfd) {
+      gDraft = gfd.dataset.sbGfd as SortKey;
+      gfd.closest('.fb-chips')?.querySelectorAll('.fb-chip').forEach((x) => x.classList.toggle('on', x === gfd));
+      return;
+    }
+    if (t.closest('[data-sb-gfclear]')) gDraft = 'time' as SortKey;
+    if (t.closest('[data-sb-gfgo], [data-sb-gfclear]')) {
+      sportSort = gDraft;
+      gClose?.();
+      if (root?.isConnected) paint(false);
+      return;
+    }
+    const sm = document.querySelector<HTMLElement>('[data-sb-sortm]');
     const so = t.closest<HTMLElement>('[data-sb-sort]');
     if (so) {
       e.preventDefault();
@@ -3771,6 +3850,14 @@ export function initSports(ctx: SportsCtx) {
       return c.go(wl.dataset.view!);
     }
     if (t.closest('[data-sb-bfpop]')) return openFilter();
+    const bpg = t.closest<HTMLButtonElement>('[data-sb-bpg]');
+    if (bpg && !bpg.disabled) {
+      betPage = Math.max(0, Number(bpg.dataset.sbBpg) || 0);
+      c.rerender?.();
+      // back to the top of the list, not the top of the page
+      requestAnimationFrame(() => document.querySelector('.sb-btab')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      return;
+    }
     const pfp = t.closest<HTMLElement>('[data-sb-pfpop]');
     if (pfp) return openParFilter(pfp.dataset.sbPfpop ?? '|');
     const pfd = t.closest<HTMLElement>('[data-sb-pfd]');
@@ -4016,13 +4103,13 @@ const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 /** what the board holds for a search: live games, the week's matches, teams, leagues and futures (season winners
  *  and the players in them). Each row opens its page; a match's prices can be picked from the results. Empty
  *  sections are left out. Matches "lakers", "arsenal chelsea", "chiefs v bills", "nfl", "super bowl", "mahomes" */
-export function sportsSearch(q: string): { html: string; count: number; loading: boolean } {
+export function sportsSearch(q: string, home = false): { html: string; count: number; loading: boolean } {
   if (!board) {
     void loadBoard();
     return { html: '', count: 0, loading: true };
   }
   const words = fold(q).split(/\s+|\bvs?\b\.?|@/).map((w) => w.trim()).filter((w) => w.length >= 2);
-  if (!words.length) return { html: '', count: 0, loading: false };
+  if (!words.length && !home) return { html: '', count: 0, loading: false };
   const teamText = (t: FeedFixture['home']) => fold(`${t.name} ${t.short} ${t.abbr}`);
   const hitTeam = (t: FeedFixture['home']) => words.every((w) => teamText(t).includes(w));
   const lgText = (id: string) => { const l = leagueOf(id); return fold(`${l?.name ?? ''} ${l?.short ?? ''} ${l?.country ?? ''} ${SPORT_NAME[l?.sport ?? ''] ?? ''}`); };
@@ -4056,7 +4143,7 @@ export function sportsSearch(q: string): { html: string; count: number; loading:
   const match = (f: FeedFixture) => {
     const lg = leagueOf(f.league);
     const sub = f.status === 'live' ? `<span class="sx-live"><i></i>${c.esc(f.clock ?? 'Live')}</span>${f.score ? ` · ${c.esc(f.sport === 'soccer' ? `${f.score.home}–${f.score.away}` : `${f.score.away}–${f.score.home}`)}` : ''}` : c.esc(when(f.start));
-    return `<div class="sx-r sx-m"><button type="button" class="sx-ra" data-view="sports/event/${c.esc(f.id)}"><span class="sx-ic sx-pair">${badge(f.sport === 'soccer' ? f.home : f.away, 'sm')}${badge(f.sport === 'soccer' ? f.away : f.home, 'sm')}</span><span class="sx-t"><b>${c.esc(title(f))}</b><small>${c.esc(lg?.short ?? SPORT_NAME[f.sport] ?? '')} · ${sub}</small></span></button>${price(f)}</div>`;
+    return `<div class="sx-r sx-m"><button type="button" class="sx-ra" data-view="sports/event/${c.esc(f.id)}"><span class="sx-ic sx-pair">${badge(f.sport === 'soccer' ? f.home : f.away, 'sm')}${badge(f.sport === 'soccer' ? f.away : f.home, 'sm')}</span><span class="sx-t"><b title="${c.esc(title(f))}">${c.esc(title(f, false))}</b><small>${c.esc(lg?.short ?? SPORT_NAME[f.sport] ?? '')} · ${sub}</small></span></button>${price(f)}</div>`;
   };
   const sec = (label: string, rows: string[]) => (rows.length ? `<section class="sx-sec"><div class="sx-h">${label}</div><div class="sx-list">${rows.join('')}</div></section>` : '');
   const teamRows = [...teams.values()].slice(0, 6).map(({ t, f }) => `<div class="sx-r"><button type="button" class="sx-ra" data-view="sports/event/${c.esc(f.id)}"><span class="sx-ic">${badge(t, 'sm')}</span><span class="sx-t"><b>${c.esc(t.name)}</b><small>${f.status === 'live' ? '<span class="sx-live"><i></i>Playing now</span>' : `Next: ${c.esc(title(f, false))} · ${c.esc(when(f.start))}`}</small></span>${c.svg('chev', 'ic sx-go')}</button></div>`);
@@ -4068,6 +4155,15 @@ export function sportsSearch(q: string): { html: string; count: number; loading:
     const n = all.filter((f) => f.sport === sp), nl = n.filter((f) => f.status === 'live').length;
     return `<div class="sx-r"><button type="button" class="sx-ra" data-view="sports/${sp}"><span class="sx-ic sx-sp">${c.svg(SPORT_ICON[sp] ?? 'sports')}</span><span class="sx-t"><b>${c.esc(SPORT_NAME[sp] ?? sp)}</b><small>${nl ? `<span class="sx-live"><i></i>${nl} live</span> · ` : ''}${n.length} games this week</small></span>${c.svg('chev', 'ic sx-go')}</button></div>`;
   });
+  // the empty search: what's live now and the trending games, with their prices
+  if (home) {
+    const inPlay = all.filter((f) => f.status === 'live').sort((a, b) => a.start - b.start).slice(0, 6);
+    // trending: the featured games not already shown as live, topped up with what starts next
+    const feat = featuredList().filter((f) => !inPlay.includes(f) && f.status !== 'final');
+    const next = all.filter((f) => f.status === 'upcoming' && !feat.includes(f)).sort((a, b) => a.start - b.start);
+    const trend = [...feat, ...next].slice(0, 6);
+    return { html: sec('<span class="sx-ldot"></span>Live now', inPlay.map(match)) + sec('Trending events', trend.map(match)), count: inPlay.length + trend.length, loading: false };
+  }
   const html = sec('Sports', sportRows) + sec('Live now', live.map(match)) + sec('Teams', teamRows) + sec('Matches', later.map(match)) + sec('Leagues', lgRows) + sec('Futures', futRows);
   return { html, count: sportRows.length + live.length + later.length + teamRows.length + lgRows.length + futRows.length, loading: false };
 }
