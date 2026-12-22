@@ -2900,3 +2900,16 @@ button.sb-g2c.sb-buy2:hover { background: #262d34; color: var(--text); }
 /* tags in foil: the same holographic as the boost sticker and the price */
 .sw-card .wp-st { position: relative; overflow: hidden; color: #1b0f3d; font-weight: 800; background: linear-gradient(115deg, rgba(255, 255, 255, .82), rgba(236, 228, 255, .82)), var(--pk-holo) center / 300% 300%; background-blend-mode: multiply, normal; box-shadow: inset 0 1px 0 #fff; animation: tag-holo 7s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .sw-card .wp-st { animation: none; } }
+/* desktop: round arrows either side of the ticket, left skips, right adds */
+.sw-arr { display: none; }
+@media (hover: hover) and (min-width: 768px) {
+  .modal-panel.sw-panel { overflow: visible; }
+  .sw-arr { position: absolute; top: 50%; z-index: 60; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; padding: 0; border: 0; border-radius: 50%; background: var(--s2, #262d34); color: var(--text); cursor: pointer; transition: background .15s, transform .15s; }
+  .sw-arr:hover { background: var(--s3, #2f373f); }
+  .sw-arr:active { transform: scale(.94); }
+  .sw-arr .ic { width: 22px; height: 22px; }
+  .sw-arr.l { left: -72px; }
+  .sw-arr.l .ic { transform: rotate(180deg); }
+  .sw-arr.r { right: -72px; }
+  .sw-deck.done .sw-arr { display: none; }
+}

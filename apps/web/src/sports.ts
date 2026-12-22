@@ -2890,7 +2890,8 @@ function openSwipe(src: { fid: string; mid: string }[]) {
       <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>More picks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
         <div class="wp-tear" aria-hidden="true"></div>
-        <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div><div class="wp-id"><span></span><span></span></div></article></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
+        <div class="sw-btns"><button type="button" class="sw-no" data-sw-close>Close</button><button type="button" class="sw-yes" data-sw-slip>Open bet slip</button></div><div class="wp-id"><span></span><span></span></div></article>
+      <button type="button" class="sw-arr l" data-sw-no aria-label="Skip">${c.svg('chev', 'ic')}</button><button type="button" class="sw-arr r" data-sw-yes aria-label="Add to slip">${c.svg('chev', 'ic')}</button></div>`, { onClose: () => (document.removeEventListener('keydown', key), cancelAnimationFrame(raf)) });
   // the ticket pop-up's frame: no panel of its own, just the card
   panel.classList.add('wpm-panel', 'sw-panel');
   const cards = () => [...panel.querySelectorAll<HTMLElement>('.sw-card')];
@@ -2903,6 +2904,7 @@ function openSwipe(src: { fid: string; mid: string }[]) {
       if (t) k.style.setProperty('--ty', `${t.offsetTop}px`);
     }
     const t = top() ?? panel.querySelector<HTMLElement>('[data-sw-end]');
+    d?.classList.toggle('done', at >= deck.length);
     if (!d || !t) return;
     // the ones behind take the top ticket's height, so their edges show under it
     t.style.minHeight = '';
