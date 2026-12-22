@@ -60,7 +60,7 @@ export function initTours(ctx: TourCtx) {
   setInterval(tick, 1000);
   // known before anyone opens a game, so the game page shows its tournaments straight away; kept fresh
   setTimeout(() => void load(), 1200);
-  setInterval(() => void load(true), 60_000);
+  setInterval(() => !document.hidden && void load(true), 60_000);
   document.addEventListener('click', (e) => void onClick(e));
 }
 

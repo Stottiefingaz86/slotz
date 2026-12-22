@@ -108,7 +108,7 @@ export function initFeed(ctx: FeedCtx, host: HTMLElement) {
     visible = es.some((x) => x.isIntersecting);
     if (visible) void pull(host, !shown.length);
   }).observe(host);
-  timer = window.setInterval(() => visible && void pull(host, false), 2200);
+  timer = window.setInterval(() => visible && !document.hidden && void pull(host, false), 2200);
 }
 
 function frame() {

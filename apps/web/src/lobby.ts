@@ -4052,7 +4052,8 @@ function ping(force = false) {
     })
     .catch(() => undefined);
 }
-setInterval(() => ping(), 15_000);
+// a hidden tab doesn't count as time on the site, so it doesn't beat; it beats again the moment it's seen (below)
+setInterval(() => !document.hidden && ping(), 15_000);
 /** usernames used to be kept only in this browser: send one the server hasn't got (once), so races, chat and the
  *  back office all show the same name; if someone else has it now, keep the server's */
 setTimeout(() => {
@@ -4104,7 +4105,7 @@ async function checkInbox() {
     inboxBusy = false;
   }
 }
-setInterval(() => void checkInbox(), 12_000);
+setInterval(() => !document.hidden && void checkInbox(), 12_000);
 document.addEventListener('visibilitychange', () => void checkInbox());
 setTimeout(() => void checkInbox(), 2500);
 document.addEventListener('visibilitychange', () => ping(true));
@@ -6603,6 +6604,8 @@ async function boot() {
   // once a minute: maintenance, the notice strip, and whether anything players see was changed in the back office
   setInterval(
     () =>
+      // a hidden tab skips its turn: everything catches up when it's seen again
+      !document.hidden &&
       void state.api
         .call<SiteStatus>('lobby', 'siteStatus')
         .then((x) => {
@@ -6941,10 +6944,15 @@ async function boot() {
     openFromPath();
   }
   void loadPlaying().then(() => state.view === 'start' && !state.q && renderContent());
-  setInterval(() => void loadPlaying(), 60_000);
+  setInterval(() => !document.hidden && void loadPlaying(), 60_000);
   const ranksNow = () => void loadRanks().then((changed) => changed && (state.view === 'start' || state.view === 'casino') && !state.q && renderContent());
   ranksNow();
-  setInterval(ranksNow, 300_000);
+  setInterval(() => !document.hidden && ranksNow(), 300_000);
+  // back on the tab: what was skipped while it was hidden, now
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    void loadPlaying();
+  });
   renderTop();
   renderNav();
   renderLast();

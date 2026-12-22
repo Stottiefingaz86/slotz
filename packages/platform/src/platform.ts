@@ -5670,7 +5670,10 @@ export class Platform {
     // High Rollers looks back over the week (big bets are rare; the last 80 rounds may hold none)
     const rounds = kind === 'high'
       ? await this.highRounds(now)
-      : ((await this.store.list('rounds', { where: (kind === 'mine' ? { playerId: me } : { playMode: 'real' }) as Partial<Round>, limit: kind === 'mine' ? n : 80 })) as Round[]);
+      : kind === 'mine'
+        ? ((await this.store.list('rounds', { where: { playerId: me } as Partial<Round>, limit: n })) as Round[])
+        // everyone's latest: one read shared by every open feed for 3 seconds
+        : await this.shared('feed:all', 3_000, async () => (await this.store.list('rounds', { where: { playMode: 'real' } as Partial<Round>, limit: 80 })) as Round[]);
     const live = new Set(games.map((g) => g.id));
     // players show by their display name (accounts), else their id
     const names = new Map<string, string>();
@@ -5724,6 +5727,9 @@ export class Platform {
     return r;
   }
   async playing() {
+    return this.shared('playing', 15_000, () => this.playingRead());
+  }
+  private async playingRead() {
     const now = this.now();
     const set = await this.settings();
     const games = (await this.games()).filter((g) => g.status === 'live');
@@ -5764,6 +5770,11 @@ export class Platform {
   }
   /** everyone's wager on `day` (USD), best first: real players and, in the demo, the simulated field */
   private async raceBoard(day: string) {
+    // shared: today's board for 15 seconds, a finished day's for 10 minutes (it no longer changes)
+    const rows = await this.shared(`race:${day}`, raceEnd(day) < this.now() ? 600_000 : 15_000, () => this.raceBoardRead(day));
+    return rows.map((r) => ({ ...r }));
+  }
+  private async raceBoardRead(day: string) {
     const start = raceStart(day);
     const now = this.now();
     const fx = (await this.settings()).fxToUsd;
@@ -5832,10 +5843,11 @@ export class Platform {
       }
       return { rtp: stake ? win / stake : null, wagered: stake, bets };
     };
-    const stats = await this.store.list('stats', { where: { gameId } as Partial<DailyStat>, desc: false });
+    // the game-wide figures are the same for everyone: read once a minute, not on every game open
+    const stats = await this.shared(`gs:stats:${gameId}`, 60_000, async () => (await this.store.list('stats', { where: { gameId } as Partial<DailyStat>, desc: false })) as DailyStat[]);
     const fromDay = (n: number) => dayOf(now - n * DAY);
     const st = (rows: DailyStat[]) => sum(rows.map((s) => ({ stake: s.stake, win: s.win, n: s.rounds, cur: s.currency })));
-    const live = (await this.store.list('rounds', { where: { gameId, playMode: 'real', status: 'closed' } as Partial<Round>, limit: 4000 })) as Round[];
+    const live = await this.shared(`gs:live:${gameId}`, 60_000, async () => (await this.store.list('rounds', { where: { gameId, playMode: 'real', status: 'closed' } as Partial<Round>, limit: 4000 })) as Round[]);
     const day = live.filter((r) => r.createdAt >= now - DAY);
     const rs = (rows: Round[]) => sum(rows.map((r) => ({ stake: r.stake, win: r.win, n: 1, cur: r.currency })));
     const periods = [
@@ -6190,10 +6202,68 @@ export class Platform {
   // ------------------------------------------------------------------ VIP and missions
   /** lifetime wager across every currency, in USD */
   async wageredUsd(playerId: string) {
-    // real money only: demo play and tournament credits are recorded in the same currency, so go by the round
-    const fx = (await this.settings()).fxToUsd;
-    const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
-    return rounds.reduce((a, r) => a + (r.status === 'closed' && !r.freeRound && !r.tournamentId ? (r.stake * (fx[r.currency] ?? 1)) / MICRO : 0), 0);
+    return (await this.wagerTotals(playerId)).plain;
+  }
+  /**
+   * A player's lifetime wager (plain, and VIP progress with Originals and progress boosts), kept as a running total:
+   * rounds older than 15 minutes have settled and never change, so they're added once and remembered; each call reads
+   * only the rounds since. Before, every Rewards, Missions, Boosts and Refer-A-Friend call read the player's whole
+   * history from the database. Settings that change the maths (rates, Originals, boosts) start the total again.
+   */
+  private wagerCache = new Map<string, { sig: string; upTo: number; plain: number; vip: number }>();
+  /**
+   * one answer shared by every caller for a few seconds: what every open browser asks for (the race board, who's
+   * playing, the live wins feed) is read from the database once per window, not once per browser
+   */
+  private memo = new Map<string, { at: number; v: Promise<unknown> }>();
+  private shared<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
+    const now = this.now();
+    const hit = this.memo.get(key);
+    if (hit && now - hit.at < ms) return hit.v as Promise<T>;
+    const v = fn();
+    this.memo.set(key, { at: now, v });
+    // a failed read isn't kept
+    v.catch(() => this.memo.get(key)?.v === v && this.memo.delete(key));
+    if (this.memo.size > 500) for (const [k, x] of this.memo) if (now - x.at > 600_000) this.memo.delete(k);
+    return v;
+  }
+  private async wagerTotals(playerId: string) {
+    const SETTLED = 15 * 60_000;
+    const set = await this.settings();
+    const fx = set.fxToUsd;
+    const orig = await this.originalIds();
+    const ox = (await this.promos()).originalsX;
+    const boosts = (await this.boostsFor(set.levelBoosts, playerId)).filter((b) => b.kind === 'progress');
+    const sig = JSON.stringify([fx, ox, [...orig].sort(), boosts.map((b) => [b.id, b.x, b.from, b.to, b.repeat, b.until, b.minTier, b.games])]);
+    let c = this.wagerCache.get(playerId);
+    if (!c || c.sig !== sig) c = { sig, upTo: 0, plain: 0, vip: 0 };
+    const now = this.now();
+    const cut = now - SETTLED;
+    const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, ...(c.upTo ? { from: c.upTo } : {}), desc: false })) as Round[];
+    let plain = c.plain, vip = c.vip;
+    let foldPlain = c.plain, foldVip = c.vip;
+    for (const r of rounds) {
+      const usd = (r.stake * (fx[r.currency] ?? 1)) / MICRO;
+      if (r.status === 'closed' && !r.freeRound && !r.tournamentId) plain += usd;
+      if (!(r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound)) {
+        const tierIdx = tierIndex(levelFor(vip).tier);
+        vip += usd * (orig.has(r.gameId) ? ox : 1) * (boosts.length ? this.boostX(boosts, 'progress', r.createdAt, tierIdx, r.gameId) : 1);
+      }
+      // settled: remembered, so the next call starts after it
+      if (r.createdAt < cut) {
+        foldPlain = plain;
+        foldVip = vip;
+      }
+    }
+    // the fold point: just after the last settled round read (rounds are in time order)
+    const lastSettled = rounds.filter((r) => r.createdAt < cut).at(-1);
+    if (lastSettled) {
+      this.wagerCache.delete(playerId);
+      this.wagerCache.set(playerId, { sig, upTo: lastSettled.createdAt + 1, plain: foldPlain, vip: foldVip });
+      // at most 20,000 players remembered (each a few numbers): the longest unseen goes first
+      if (this.wagerCache.size > 20_000) this.wagerCache.delete(this.wagerCache.keys().next().value!);
+    } else if (c.sig === sig && this.wagerCache.get(playerId) !== c) this.wagerCache.set(playerId, c);
+    return { plain, vip };
   }
   /**
    * The Real Site never shows made-up friends: take back any seeded or guest players the demo attached to a player's
@@ -6220,18 +6290,7 @@ export class Platform {
   }
   /** VIP progress in USD: every real-money stake, Originals counted ORIGINALS_X times */
   async vipWagerUsd(playerId: string) {
-    const fx = (await this.settings()).fxToUsd;
-    const orig = await this.originalIds();
-    const ox = (await this.promos()).originalsX;
-    const rounds = (await this.store.list('rounds', { where: { playerId, playMode: 'real' } as Partial<Round>, desc: false })) as Round[];
-    const boosts = (await this.boostsFor((await this.settings()).levelBoosts, playerId)).filter((b) => b.kind === 'progress');
-    let usd = 0;
-    for (const r of rounds) {
-      if (r.status === 'failed' || r.status === 'rolledBack' || r.status === 'voided' || r.freeRound) continue;
-      const tierIdx = tierIndex(levelFor(usd).tier);
-      usd += ((r.stake * (fx[r.currency] ?? 1)) / MICRO) * (orig.has(r.gameId) ? ox : 1) * (boosts.length ? this.boostX(boosts, 'progress', r.createdAt, tierIdx, r.gameId) : 1);
-    }
-    return usd;
+    return (await this.wagerTotals(playerId)).vip;
   }
 
   /** the player's VIP level, progress to the next one, and the whole ladder for the VIP Club page */
@@ -9533,7 +9592,8 @@ export class Platform {
     const budget = set.money?.bonusBudgetMonthUsd ?? 0;
     if (budget > 0) {
       const mStart = Date.parse(today.slice(0, 7) + '-01T00:00:00Z');
-      const spent = (await this.profitLoss(mStart, now)).total.bonus ?? 0;
+      // the month's bonus spend, worked out every 30 minutes (it reads the whole month's play)
+      const spent = await this.shared(`budget:${today.slice(0, 7)}`, 30 * 60_000, async () => (await this.profitLoss(mStart, now)).total.bonus ?? 0);
       if (spent >= budget * 0.8) await up({ id: `budget:${today.slice(0, 7)}`, rule: 'budget', level: spent >= budget ? 'critical' : 'warning', area: 'Marketing', title: spent >= budget ? 'Bonus budget used up this month' : 'Bonus budget 80% used', detail: `${$(spent)} of ${$(budget)} spent on bonuses so far this month.`, link: '#/bonuscost' });
     }
     // sign-in attacks and the server

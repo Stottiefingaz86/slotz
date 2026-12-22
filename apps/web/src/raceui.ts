@@ -41,7 +41,8 @@ export function initRace(ctx: RaceCtx) {
   c = ctx;
   void load();
   // the board moves as people play: refresh every half minute, and the clocks every second
-  setInterval(() => void load(), 30_000);
+  setInterval(() => !document.hidden && void load(), 30_000);
+  document.addEventListener('visibilitychange', () => !document.hidden && void load());
   setInterval(tick, 1000);
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;

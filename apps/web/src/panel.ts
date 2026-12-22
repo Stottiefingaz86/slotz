@@ -483,7 +483,7 @@ function scheduleChatter() {
     // every 3 seconds while the chat is open and on screen; every 20 seconds otherwise
     setInterval(() => {
       const open = !el.hidden && tab === 'chat' && document.visibilityState === 'visible';
-      if (open || Date.now() - lastSync > 20_000) void syncChat();
+      if (open || (!document.hidden && Date.now() - lastSync > 20_000)) void syncChat();
     }, 3000);
     return;
   }
