@@ -6705,6 +6705,11 @@ async function boot() {
     art: (id) => byId(id)?.promo,
     tile: (id) => byId(id)?.tile ?? byId(id)?.thumb,
     go: (v) => {
+      // a sports mission's Bet now: the Sports page with the Sports menu, as the dock's Sports does
+      if (v === 'sports') {
+        state.nav = sbOpen() ? 'sports' : 'root';
+        renderNav();
+      }
       state.view = v;
       state.q = '';
       renderContent();

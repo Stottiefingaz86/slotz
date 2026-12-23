@@ -4900,6 +4900,12 @@ export function initSports(ctx: SportsCtx) {
       keep.set('stars', [...starred]);
       starred = new Set(starred);
       c.toast(starred.has(id) ? `${starName(id)} added to Favourites` : 'Removed from Favourites', 'ok');
+      // every heart for it turns red (or back) at once, wherever it is: a page header isn't always redrawn
+      for (const b of document.querySelectorAll<HTMLElement>('[data-sb-star]')) {
+        if (b.dataset.sbStar !== id) continue;
+        b.classList.toggle('on', starred.has(id));
+        b.setAttribute('aria-pressed', String(starred.has(id)));
+      }
       c.renderNav();
       if (root?.isConnected) paint(false);
     }

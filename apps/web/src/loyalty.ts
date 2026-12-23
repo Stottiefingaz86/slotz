@@ -429,7 +429,7 @@ function card(d: Day) {
   const prog = d.unit === 'usd' ? `${usd(d.have)} / ${usd(d.need)}` : `${d.have} / ${d.need}`;
   const foot =
     d.state === 'ready' ? `<button class="mc-btn claim" data-ms-claim="${d.day}">Claim</button>`
-    : d.state === 'active' ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${esc(prog)}</span>${(d as { goal?: string }).goal === 'mobile' ? `<button class="mc-btn" data-ms-mobile>Add mobile</button>` : d.gameId ? `<button class="mc-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
+    : d.state === 'active' ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${esc(prog)}</span>${(d as { goal?: string }).goal === 'mobile' ? `<button class="mc-btn" data-ms-mobile>Add mobile</button>` : isSports(d) ? '<button class="mc-btn" data-ms-sports>Bet now</button>' : d.gameId ? `<button class="mc-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
     : d.state === 'claimed' ? `<span class="mc-state">${TICK}Claimed</span>`
     : d.state === 'missed' ? '<span class="mc-state">Missed</span>'
     : big ? `<span class="mc-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc-prog">${d.have} / ${d.need} missions</span>`
@@ -447,6 +447,8 @@ function card(d: Day) {
   </div>`;
 }
 
+/** a sports mission: its button opens Sports, its tile is the sports badge */
+const isSports = (d: Day) => ['sbets', 'ssports'].includes((d as { goal?: string }).goal ?? '');
 /** a mission as a card in the promo cards' style: the game's tile, the day, the prize, the job and its one action */
 const guessGame = (d: Day) => {
   if (d.gameId) return d.gameId;
@@ -474,7 +476,7 @@ function card3(d: Day) {
     : `<em class="mc3-chip">${LOCK}${ahead === 1 ? 'Tomorrow' : `In ${ahead} days`}</em>`;
   const foot =
     d.state === 'ready' ? `<button class="mc3-btn go" data-ms-claim="${d.day}">Claim ${esc(reward)}</button>`
-    : d.state === 'active' ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${esc(prog)}</span>${(d as { goal?: string }).goal === 'mobile' ? `<button class="mc3-btn" data-ms-mobile>Add mobile</button>` : d.gameId ? `<button class="mc3-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
+    : d.state === 'active' ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${esc(prog)}</span>${(d as { goal?: string }).goal === 'mobile' ? `<button class="mc3-btn" data-ms-mobile>Add mobile</button>` : isSports(d) ? '<button class="mc3-btn" data-ms-sports>Bet now</button>' : d.gameId ? `<button class="mc3-btn" data-ms-play="${esc(d.gameId)}">Play</button>` : ''}`
     : big ? `<span class="mc3-bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="mc3-prog">${d.have} / ${d.need} missions</span>`
     : '';
   if (big) {
@@ -486,7 +488,7 @@ function card3(d: Day) {
   }
   const g = guessGame(d);
   return `<div class="mc3 s-${d.state}" data-mc>
-    <span class="mc3-tile">${ctx.tile(g) ? `<img src="${esc(ctx.tile(g)!)}" alt="" loading="lazy">` : ''}</span>
+    <span class="mc3-tile${isSports(d) ? ' sp' : ''}">${isSports(d) ? ctx.svg('football') : ctx.tile(g) ? `<img src="${esc(ctx.tile(g)!)}" alt="" loading="lazy">` : ''}</span>
     <div class="mc3-b"><span class="mc3-day"><b>${DOW[d.day]}</b> ${date}${chip}</span>
       <b class="mc3-rw">${esc(reward)}${rewardSub ? `<small>${esc(rewardSub)}</small>` : ''}</b>
       <p class="mc3-task">${esc(d.title)}</p>
@@ -530,6 +532,10 @@ function renderMissions(panel: HTMLElement) {
 
 async function onClick(e: Event) {
   const t = e.target as HTMLElement;
+  if (t.closest('[data-ms-sports]')) {
+    $$('.modal').forEach((m) => m.querySelector('.modal-x')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    return ctx.go('sports');
+  }
   const play = t.closest<HTMLElement>('[data-ms-play]');
   if (play) {
     $$('.modal').forEach((m) => m.querySelector('.modal-x')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));

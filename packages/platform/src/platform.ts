@@ -26,7 +26,7 @@ import { AFTER_MS, BETTING_MS, MIN_CASHOUT, crashFromInt, crashInt, multAt, time
 import { PW_ITER, fairInt, hashPassword, hmacHex, randomHex, randomId, safeEqual, sha256Hex, verifyPassword } from './crypto.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
 import { walletCheck } from './walletCheck.js';
-import { ANY_SLOT, DEFAULT_MISSION_SCALE, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, missionWords, scaleMission, setTierMins, levelUpOwed, progressOf, tierIndex, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type MissionDef, type MissionScale, type RoundFact, type TierId } from './loyalty.js';
+import { ANY_SLOT, DEFAULT_MISSION_SCALE, LEVELS, PERKS, TIERS, dayOfWeek, levelFor, missionWords, scaleMission, setTierMins, levelUpOwed, progressOf, tierIndex, tierOf, weekOf, weekPlan, weekStart, type GameInfo, type SportFact, type MissionDef, type MissionScale, type RoundFact, type TierId } from './loyalty.js';
 import { sandboxFetch } from './sandboxWallet.js';
 import { feedStream } from './feed.js';
 import { raceDay, raceEnd, raceField, racePrize, raceStart } from './race.js';
@@ -6640,7 +6640,8 @@ export class Platform {
     // a day staff planned in Marketing → Missions & levels (Bronze, scaled for this tier, or set by hand) replaces the automatic one
     const set = await this.settings();
     const scale = await this.missionScale();
-    const plan: MissionDef[] = weekPlan(week, tier, games).map((m, d) => {
+    const sportsOn = (await this.sportsRules()).open;
+    const plan: MissionDef[] = weekPlan(week, tier, games, { sports: sportsOn }).map((m, d) => {
       const { source: _s, ...def } = this.resolveMission(set, scale, new Date(start + d * DAY).toISOString().slice(0, 10), d, tier, m, (id) => names.get(id)?.name ?? id);
       return def;
     });
@@ -6653,7 +6654,18 @@ export class Platform {
       const t = x.at ?? x.createdAt ?? 0;
       return t >= start + d * DAY && t < start + (d + 1) * DAY;
     });
-    const prog = plan.slice(0, 6).map((m) => progressOf(m, onDay(facts, m.day), onDay(packs, m.day).length, 0, !!p.phone));
+    // sports bets for the sports missions, counted on the day they were placed (void ones don't count)
+    const sbets = ((await this.store.list('sportsBets', { where: { playerId: p.id } as Partial<SportsBet>, from: start, to: start + 7 * DAY - 1, desc: false })) as SportsBet[]).filter((b) => b.status !== 'void');
+    const sfacts: SportFact[] = sbets.map((b) => ({
+      at: b.createdAt,
+      stakeUsd: (b.stake * (fx[b.currency] ?? 1)) / MICRO,
+      legs: b.legs.length,
+      live: b.legs.some((l) => l.start <= b.createdAt),
+      // an underdog: a team to win (not the draw) at +120 or longer
+      underdog: b.legs.length === 1 && (b.legs[0]!.mid === 'ml' || b.legs[0]!.mid === '1x2') && b.legs[0]!.side !== 'draw' && b.legs[0]!.price >= 120,
+      sports: [...new Set(b.legs.map((l) => l.sport))],
+    }));
+    const prog = plan.slice(0, 6).map((m) => progressOf(m, onDay(facts, m.day), onDay(packs, m.day).length, 0, !!p.phone, onDay(sfacts, m.day)));
     const done = prog.filter((x) => x.have >= x.need).length;
     const days = [];
     for (const m of plan) {
@@ -11739,9 +11751,10 @@ export class Platform {
     const scale = await this.missionScale();
     const tiers = TIERS.filter((t) => t.id !== 'none');
     const autoCache = new Map<string, MissionDef[]>();
+    const sportsOn = (await this.sportsRules()).open;
     const auto = (week: number, tier: TierId) => {
       const k = `${week}|${tier}`;
-      if (!autoCache.has(k)) autoCache.set(k, weekPlan(week, tier, games));
+      if (!autoCache.has(k)) autoCache.set(k, weekPlan(week, tier, games, { sports: sportsOn }));
       return autoCache.get(k)!;
     };
     const today = new Date(now).toISOString().slice(0, 10);
@@ -11785,6 +11798,10 @@ export class Platform {
     } else if (g.type === 'games') goal = { type: 'games', count: num(g.count, 2, 20, 'Different games') };
     else if (g.type === 'pack') goal = { type: 'pack', count: num(g.count, 1, 20, 'Booster packs') };
     else if (g.type === 'mobile') goal = { type: 'mobile' };
+    else if (g.type === 'sbets') {
+      const pick = ['any', 'underdog', 'parlay', 'live'].includes(String(g.pick)) ? (g.pick as 'any' | 'underdog' | 'parlay' | 'live') : 'any';
+      goal = { type: 'sbets', count: num(g.count, 1, 1_000, 'Sports bets'), pick };
+    } else if (g.type === 'ssports') goal = { type: 'ssports', count: num(g.count, 2, 10, 'Different sports') };
     else throw new PlatformError('BAD_REQUEST', 'Pick what the mission asks for');
     const r = (d.reward ?? {}) as Record<string, unknown>;
     let reward: MissionDef['reward'];

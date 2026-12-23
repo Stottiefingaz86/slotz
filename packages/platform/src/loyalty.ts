@@ -109,7 +109,25 @@ export type MissionKind =
   | { type: 'pack'; count: number }
   | { type: 'week'; count: number }
   /** add a mobile number to the account (done once, counts whichever day it's claimed) */
-  | { type: 'mobile' };
+  | { type: 'mobile' }
+  /** sports bets placed that day: any, an underdog (+120 or longer to win), a 3+ leg parlay, or in play */
+  | { type: 'sbets'; count: number; pick?: SportsPick }
+  /** bets on this many different sports that day */
+  | { type: 'ssports'; count: number };
+
+export type SportsPick = 'any' | 'underdog' | 'parlay' | 'live';
+/** a sports bet, for mission progress (counted on the day it was placed) */
+export interface SportFact {
+  at: number;
+  stakeUsd: number;
+  legs: number;
+  live: boolean;
+  underdog: boolean;
+  sports: string[];
+}
+/** weeks from Monday 28 December 2026 carry one sports mission among the six (only where Sports is open). Earlier
+ *  weeks keep the plan players already had */
+export const SPORTS_MISSIONS_FROM_WEEK = Math.floor((Date.UTC(2026, 11, 28) - 4 * 86_400_000) / (7 * 86_400_000));
 
 export type GameKind = 'slots' | 'originals' | 'scratch' | 'sports';
 
@@ -167,7 +185,7 @@ export const nice = (n: number) => {
  * different; Sunday is always the chest (finish four of the six to open it). Targets and
  * rewards scale with the tier, so a Diamond's Tuesday is a bigger job for a bigger prize.
  */
-export function weekPlan(week: number, tier: TierId, games: GameInfo[]): MissionDef[] {
+export function weekPlan(week: number, tier: TierId, games: GameInfo[], o: { sports?: boolean } = {}): MissionDef[] {
   const t = tierOf(tier);
   const ti = tierIndex(tier);
   const r = rng(week + 7919);
@@ -210,18 +228,33 @@ export function weekPlan(week: number, tier: TierId, games: GameInfo[]): Mission
   ];
   const order = pool.map((_, i) => i).sort(() => r() - 0.5);
   const out: MissionDef[] = [];
+  // mostly casino: one of the six days is a sports mission (weeks from 28 Dec 2026, where Sports is open)
+  const sportsDay = o.sports && week >= SPORTS_MISSIONS_FROM_WEEK ? Math.floor(rng(week + 104729)() * 6) : -1;
+  const sportsPool: Omit<MissionDef, 'day'>[] = [
+    { title: 'Back an underdog at +120 or longer', goal: { type: 'sbets', count: 1, pick: 'underdog' }, reward: cash(2) },
+    { title: 'Place a 3-leg parlay', goal: { type: 'sbets', count: 1, pick: 'parlay' }, reward: cash(2) },
+    { title: `Place ${3 + Math.min(2, ti)} live bets`, goal: { type: 'sbets', count: 3 + Math.min(2, ti), pick: 'live' }, reward: cash(3) },
+    { title: 'Bet on 2 different sports', goal: { type: 'ssports', count: 2 }, reward: cash(2) },
+    { title: `Place ${5 + ti} sports bets`, goal: { type: 'sbets', count: 5 + ti, pick: 'any' }, reward: cash(3) },
+  ];
+  const sportsMission = sportsDay >= 0 ? sportsPool[Math.floor(rng(week + 15485863)() * sportsPool.length)]! : null;
   for (const i of order) {
     if (out.length === 6) break;
+    if (out.length === sportsDay && sportsMission) {
+      out.push({ ...sportsMission, day: out.length });
+      if (out.length === 6) break;
+    }
     const m = pool[i]!();
     if (m) out.push({ ...m, day: out.length });
   }
+  if (out.length === sportsDay && sportsMission && out.length < 6) out.push({ ...sportsMission, day: out.length });
   while (out.length < 6) out.push({ day: out.length, title: `Wager ${money(nice(40 * T))} on any game`, goal: { type: 'wager', usd: nice(40 * T) }, reward: cash(2) });
   out.push({ day: 6, title: 'Weekly chest: finish 4 of this week’s missions', goal: { type: 'week', count: 4 }, reward: cash(25) });
   return out;
 }
 
 /** how far a mission has got, from the rounds of its day (and the week's other missions for Sunday) */
-export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: number, weekDone: number, hasPhone = false): { have: number; need: number } {
+export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: number, weekDone: number, hasPhone = false, bets: SportFact[] = []): { have: number; need: number } {
   const g = m.goal;
   const on = (f: RoundFact, gameId?: string, kind?: GameKind) => (!gameId || f.gameId === gameId) && (!kind || f.kind === kind);
   switch (g.type) {
@@ -241,6 +274,12 @@ export function progressOf(m: MissionDef, rounds: RoundFact[], packsOpened: numb
       return { have: weekDone, need: g.count };
     case 'mobile':
       return { have: hasPhone ? 1 : 0, need: 1 };
+    case 'sbets': {
+      const ok = (b: SportFact) => (g.pick === 'underdog' ? b.underdog : g.pick === 'parlay' ? b.legs >= 3 : g.pick === 'live' ? b.live : true);
+      return { have: bets.filter(ok).length, need: g.count };
+    }
+    case 'ssports':
+      return { have: new Set(bets.flatMap((b) => b.sports)).size, need: g.count };
   }
 }
 
@@ -270,6 +309,8 @@ export function missionWords(g: MissionKind, gameName: (id: string) => string) {
     case 'pack': return g.count === 1 ? 'Open a booster pack' : `Open ${g.count} booster packs`;
     case 'week': return `Weekly chest: finish ${g.count} of this week’s missions`;
     case 'mobile': return 'Add your mobile number';
+    case 'sbets': return g.pick === 'underdog' ? (g.count === 1 ? 'Back an underdog at +120 or longer' : `Back ${g.count} underdogs at +120 or longer`) : g.pick === 'parlay' ? (g.count === 1 ? 'Place a 3-leg parlay' : `Place ${g.count} parlays of 3 legs or more`) : g.pick === 'live' ? `Place ${g.count} live ${g.count === 1 ? 'bet' : 'bets'}` : `Place ${g.count} sports ${g.count === 1 ? 'bet' : 'bets'}`;
+    case 'ssports': return `Bet on ${g.count} different sports`;
   }
 }
 /** a Bronze mission sized for another tier: targets and rewards multiplied, rounded to tidy numbers */
@@ -280,6 +321,8 @@ export function scaleMission(m: MissionDef, sc: MissionScale, gameName: (id: str
     g.type === 'wager' ? { ...g, usd: nice(g.usd * sc.target) }
     : g.type === 'rounds' ? { ...g, count: cnt(g.count) }
     : g.type === 'wins' ? { ...g, count: cnt(g.count) }
+    // sports: more bets for higher tiers, but one underdog or one parlay stays one
+    : g.type === 'sbets' && (g.pick === 'any' || g.pick === 'live' || !g.pick) ? { ...g, count: cnt(g.count) }
     : g;
   const r = m.reward;
   const reward: MissionReward = r.type === 'cash' ? { type: 'cash', usd: nice(r.usd * sc.reward) } : { ...r, betUsd: Math.max(0.1, nice(r.betUsd * sc.reward)) };

@@ -434,7 +434,7 @@ async function churnPage(filter: Stage | 'all' = 'all') {
 }
 
 // ------------------------------------------------------------------ Marketing → Missions & levels
-type MGoal = { type: 'wager'; usd: number; gameId?: string; kind?: string } | { type: 'rounds'; count: number; gameId?: string; kind?: string } | { type: 'winX'; x: number; gameId?: string; kind?: string } | { type: 'wins'; count: number; minX: number; gameId: string } | { type: 'games'; count: number } | { type: 'pack'; count: number } | { type: 'week'; count: number } | { type: 'mobile' };
+type MGoal = { type: 'wager'; usd: number; gameId?: string; kind?: string } | { type: 'rounds'; count: number; gameId?: string; kind?: string } | { type: 'winX'; x: number; gameId?: string; kind?: string } | { type: 'wins'; count: number; minX: number; gameId: string } | { type: 'games'; count: number } | { type: 'pack'; count: number } | { type: 'week'; count: number } | { type: 'mobile' } | { type: 'sbets'; count: number; pick?: 'any' | 'underdog' | 'parlay' | 'live' } | { type: 'ssports'; count: number };
 type MReward = { type: 'cash'; usd: number } | { type: 'spins'; gameId: string; count: number; betUsd: number };
 type MDef = { day: number; title: string; gameId?: string; goal: MGoal; reward: MReward; source?: 'auto' | 'planned' | 'scaled' | 'set' };
 type MScale = { target: number; count: number; reward: number };
@@ -461,13 +461,15 @@ const goalWords = (g: MGoal, games: MMonth['games']) => {
     case 'pack': return g.count === 1 ? 'Open a booster pack' : `Open ${g.count} booster packs`;
     case 'week': return `Weekly chest: finish ${g.count} of this week’s missions`;
     case 'mobile': return 'Add your mobile number';
+    case 'sbets': return g.pick === 'underdog' ? (g.count === 1 ? 'Back an underdog at +120 or longer' : `Back ${g.count} underdogs at +120 or longer`) : g.pick === 'parlay' ? (g.count === 1 ? 'Place a 3-leg parlay' : `Place ${g.count} parlays of 3 legs or more`) : g.pick === 'live' ? `Place ${g.count} live ${g.count === 1 ? 'bet' : 'bets'}` : `Place ${g.count} sports ${g.count === 1 ? 'bet' : 'bets'}`;
+    case 'ssports': return `Bet on ${g.count} different sports`;
   }
 };
 const rewardWords = (r: MReward, games: MMonth['games']) => (r.type === 'cash' ? `$${r.usd.toLocaleString('en-US')} cash` : `${r.count} free spins at $${r.betUsd}${r.gameId === 'any' ? '' : ` on ${games.find((g) => g.id === r.gameId)?.name ?? r.gameId}`}`);
 const scaleDef = (m: MDef, sc: MScale, games: MMonth['games']): MDef => {
   const g = m.goal;
   const cnt = (n: number) => Math.max(1, Math.round(n * sc.count));
-  const goal = (g.type === 'wager' ? { ...g, usd: niceN(g.usd * sc.target) } : g.type === 'rounds' || g.type === 'wins' ? { ...g, count: cnt(g.count) } : g) as MGoal;
+  const goal = (g.type === 'wager' ? { ...g, usd: niceN(g.usd * sc.target) } : g.type === 'rounds' || g.type === 'wins' ? { ...g, count: cnt(g.count) } : g.type === 'sbets' && (!g.pick || g.pick === 'any' || g.pick === 'live') ? { ...g, count: cnt(g.count) } : g) as MGoal;
   const r = m.reward;
   const reward = (r.type === 'cash' ? { type: 'cash', usd: niceN(r.usd * sc.reward) } : { ...r, betUsd: Math.max(0.1, niceN(r.betUsd * sc.reward)) }) as MReward;
   return { ...m, goal, reward, title: goalWords(goal, games) };
@@ -536,7 +538,7 @@ function missionDialog(c: MMonth, d: MMonth['days'][number]) {
   const slots = c.games.filter((x) => x.spins);
   const curGame = g.gameId ? String(g.gameId) : g.kind ? `kind:${g.kind}` : '';
   const gameOpts = `<option value="">Any game</option><optgroup label="Kinds">${[['kind:slots', 'Any slot'], ['kind:originals', 'Any Original'], ['kind:scratch', 'Any scratch card']].map(([k, l]) => `<option value="${k}" ${curGame === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup><optgroup label="Games">${c.games.map((x) => `<option value="${esc(x.id)}" ${curGame === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
-  const types: [string, string][] = chest ? [['week', 'Finish some of the week’s missions']] : [['wager', 'Wager an amount'], ['rounds', 'Play a number of rounds'], ['winX', 'Land a big win (×)'], ['wins', 'Win a number of times'], ['games', 'Play different games'], ['pack', 'Open booster packs'], ['mobile', 'Add a mobile number']];
+  const types: [string, string][] = chest ? [['week', 'Finish some of the week’s missions']] : [['wager', 'Wager an amount'], ['rounds', 'Play a number of rounds'], ['winX', 'Land a big win (×)'], ['wins', 'Win a number of times'], ['games', 'Play different games'], ['pack', 'Open booster packs'], ['sbets', 'Place sports bets'], ['ssports', 'Bet on different sports'], ['mobile', 'Add a mobile number']];
   const n = (v: unknown, dflt: number) => (typeof v === 'number' ? v : dflt);
   const row = (name: string, t: string, small: string, unit: string, v: number, attrs = 'min="0" step="any"') => `<label class="sx-row" data-gf="${name}"><span class="sx-t"><b>${t}</b><small>${small}</small></span><span class="sx-in${unit === '$' ? ' pre' : ''}"><input name="${name}" type="number" ${attrs} value="${v}"><i>${unit}</i></span></label>`;
   // tiers already set by hand on this day
@@ -550,6 +552,7 @@ function missionDialog(c: MMonth, d: MMonth['days'][number]) {
         ${row('count', chest ? 'Missions to finish' : 'How many', chest ? 'Out of the six, Monday to Saturday' : '', '×', n(g.count, chest ? 4 : 20), 'min="1" step="1"')}
         ${row('x', 'Win size', 'A single win at least this many times the bet', '×', n(g.x, 20), 'min="2" step="any"')}
         ${row('minX', 'Each win at least', 'Times the bet', '×', n(g.minX, 2), 'min="1.01" step="any"')}
+        <label class="sx-row" data-gf="pick"><span class="sx-t"><b>Which bets</b><small>Counted on the day they’re placed</small></span><span class="sx-sel ms-type"><select name="pick">${[['any', 'Any sports bet'], ['underdog', 'An underdog: a team at +120 or longer'], ['parlay', 'A parlay of 3 legs or more'], ['live', 'A live bet']].map(([k, l]) => `<option value="${k}" ${(g as { pick?: string }).pick === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>
         <label class="sx-row" data-gf="game"><span class="sx-t"><b>On</b><small>Any game, a kind, or one game</small></span><span class="sx-sel ms-type"><select name="game">${gameOpts}</select></span></label>
         <div class="ms-rwrow"><span class="sx-t"><b>Reward</b></span><div class="seg">${(['cash', 'spins'] as const).map((k) => `<button type="button" data-mrt="${k}" class="${b0.reward.type === k ? 'on' : ''}">${k === 'cash' ? 'Cash' : 'Free spins'}</button>`).join('')}</div></div>
         <div data-mrp="cash">${row('rusd', 'Cash', 'Paid when they claim it', '$', n(r.usd, 5), 'min="0.5" step="any"').replace('data-gf="rusd"', '')}</div>
@@ -574,7 +577,7 @@ function missionDialog(c: MMonth, d: MMonth['days'][number]) {
     const gsel = String(fd.get('game') ?? '');
     const where = gsel.startsWith('kind:') ? { kind: gsel.slice(5) } : gsel ? { gameId: gsel } : {};
     const v = (k: string) => Number(fd.get(k));
-    const goal = (type === 'wager' ? { type, usd: v('usd'), ...where } : type === 'rounds' ? { type, count: v('count'), ...where } : type === 'winX' ? { type, x: v('x'), ...where } : type === 'wins' ? { type, count: v('count'), minX: v('minX'), gameId: gsel.startsWith('kind:') ? '' : gsel } : type === 'games' || type === 'pack' || type === 'week' ? { type, count: v('count') } : { type: 'mobile' }) as MGoal;
+    const goal = (type === 'wager' ? { type, usd: v('usd'), ...where } : type === 'rounds' ? { type, count: v('count'), ...where } : type === 'winX' ? { type, x: v('x'), ...where } : type === 'wins' ? { type, count: v('count'), minX: v('minX'), gameId: gsel.startsWith('kind:') ? '' : gsel } : type === 'games' || type === 'pack' || type === 'week' || type === 'ssports' ? { type, count: v('count') } : type === 'sbets' ? { type, count: v('count'), pick: String(fd.get('pick') ?? 'any') } : { type: 'mobile' }) as MGoal;
     const reward = (rt === 'cash' ? { type: 'cash', usd: v('rusd') } : { type: 'spins', gameId: String(fd.get('rgame')), count: v('rcount'), betUsd: v('rbet') }) as MReward;
     const titleIn = String(fd.get('title') ?? '').trim();
     return { day: d.day, goal, reward, title: titleIn || goalWords(goal, c.games), gameId: !gsel.startsWith('kind:') && gsel ? gsel : undefined };
@@ -612,7 +615,7 @@ function missionDialog(c: MMonth, d: MMonth['days'][number]) {
   };
   const sync = () => {
     const type = String(new FormData(f).get('type'));
-    const show: Record<string, string[]> = { wager: ['usd', 'game'], rounds: ['count', 'game'], winX: ['x', 'game'], wins: ['count', 'minX', 'game'], games: ['count'], pack: ['count'], week: ['count'], mobile: [] };
+    const show: Record<string, string[]> = { wager: ['usd', 'game'], rounds: ['count', 'game'], winX: ['x', 'game'], wins: ['count', 'minX', 'game'], games: ['count'], pack: ['count'], week: ['count'], mobile: [], sbets: ['count', 'pick'], ssports: ['count'] };
     panel.querySelectorAll<HTMLElement>('[data-gf]').forEach((el) => (el.hidden = !show[type]!.includes(el.dataset.gf!)));
     panel.querySelectorAll<HTMLElement>('[data-mrp]').forEach((el) => (el.hidden = el.dataset.mrp !== rt));
     panel.querySelectorAll('[data-mrt]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.mrt === rt));

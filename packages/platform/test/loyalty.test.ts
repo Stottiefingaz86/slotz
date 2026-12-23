@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DemoBookSource } from '../src/books.js';
 import { HOUSE } from '../src/dispatch.js';
-import { LEVELS, levelFor, levelUpOwed, weekPlan, weekOf, dayOfWeek, weekStart, tierOf, tierIndex } from '../src/loyalty.js';
+import { LEVELS, levelFor, levelUpOwed, weekPlan, weekOf, dayOfWeek, weekStart, tierOf, tierIndex, progressOf, SPORTS_MISSIONS_FROM_WEEK } from '../src/loyalty.js';
 import { Platform } from '../src/platform.js';
 import { MemoryStore } from '../src/store.js';
 import { MICRO, type GameEntry } from '../src/types.js';
@@ -61,6 +61,29 @@ describe('VIP levels', () => {
 });
 
 describe('weekly missions', () => {
+  it('from 28 Dec, one of the six is a sports mission (only with Sports open); earlier weeks are unchanged', () => {
+    const games = [{ id: 'thunder-wheel', name: 'Power Monger', kind: 'slots' as const, spins: true }, { id: 'crash', name: 'Crash', kind: 'originals' as const, spins: false }, { id: 'blackjack', name: 'Blackjack', kind: 'originals' as const, spins: false }];
+    const sporty = (xs: ReturnType<typeof weekPlan>) => xs.filter((m) => m.goal.type === 'sbets' || m.goal.type === 'ssports').length;
+    const before = SPORTS_MISSIONS_FROM_WEEK - 1;
+    expect(weekPlan(before, 'bronze', games, { sports: true })).toEqual(weekPlan(before, 'bronze', games));
+    for (let w = SPORTS_MISSIONS_FROM_WEEK; w < SPORTS_MISSIONS_FROM_WEEK + 12; w++) {
+      const plan = weekPlan(w, 'gold', games, { sports: true });
+      expect(plan).toHaveLength(7);
+      expect(sporty(plan)).toBe(1);
+      expect(sporty(weekPlan(w, 'gold', games))).toBe(0);
+    }
+    // progress: underdogs, parlays, live bets, different sports
+    const day = (pick: 'underdog' | 'parlay' | 'live' | 'any', count = 1) => ({ day: 0, title: '', goal: { type: 'sbets' as const, count, pick }, reward: { type: 'cash' as const, usd: 1 } });
+    const bets = [
+      { at: 1, stakeUsd: 5, legs: 1, live: false, underdog: true, sports: ['NBA'] },
+      { at: 2, stakeUsd: 5, legs: 3, live: true, underdog: false, sports: ['NFL', 'NBA'] },
+    ];
+    expect(progressOf(day('underdog'), [], 0, 0, false, bets).have).toBe(1);
+    expect(progressOf(day('parlay'), [], 0, 0, false, bets).have).toBe(1);
+    expect(progressOf(day('live'), [], 0, 0, false, bets).have).toBe(1);
+    expect(progressOf(day('any', 5), [], 0, 0, false, bets)).toEqual({ have: 2, need: 5 });
+    expect(progressOf({ day: 0, title: '', goal: { type: 'ssports', count: 2 }, reward: { type: 'cash', usd: 1 } }, [], 0, 0, false, bets).have).toBe(2);
+  });
   it('has the same seven missions all week, Sunday is the chest', () => {
     const games = [{ id: 'thunder-wheel', name: 'Power Monger', kind: 'slots' as const, spins: true }, { id: 'crash', name: 'Crash', kind: 'originals' as const, spins: false }];
     const a = weekPlan(weekOf(WED), 'bronze', games);

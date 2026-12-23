@@ -7057,3 +7057,7 @@ body.page-sports .m-backrow { display: none; }
   .mnav::before { bottom: 1px !important;
     background: linear-gradient(to top, rgba(14, 17, 20, 0.88) 0%, rgba(14, 17, 20, 0.8) 34%, rgba(14, 17, 20, 0.6) 55%, rgba(14, 17, 20, 0.3) 78%, rgba(14, 17, 20, 0) 100%) !important; }
 }
+/* the menu folded to icons: the Bet Stacks countdown sits as a small badge on the icon, not beside it */
+body.rail .sn-row .sb-cd, .sn.collapsed .sn-row .sb-cd, body.nav-collapsed .sn-row .sb-cd { display: none !important; }
+body.rail .sn-row.sb-cooling, .sn.collapsed .sn-row.sb-cooling, body.nav-collapsed .sn-row.sb-cooling { position: relative; }
+body.rail .sn-row.sb-cooling::after, .sn.collapsed .sn-row.sb-cooling::after, body.nav-collapsed .sn-row.sb-cooling::after { content: ''; position: absolute; top: 9px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: #8f99a6; box-shadow: 0 0 0 2px var(--s1, #13171b); }
