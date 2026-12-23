@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@types/nodemailer": "^8.0.2",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1"
   }
 }
