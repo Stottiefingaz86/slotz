@@ -3133,13 +3133,35 @@ export class Platform {
       offerBoost: s.offerBoost ?? 0.15,
       offerSecs: s.offerSecs ?? 12,
       offerMaxStakeUsd: s.offerMaxStakeUsd ?? 50,
+      /** long shots (decimal odds over this) get a smaller boost and a lower cap; none at all over offerNoBoostOver */
+      offerLongAt: s.offerLongAt ?? 3,
+      offerBoostLong: s.offerBoostLong ?? 0.1,
+      offerMaxStakeLongUsd: s.offerMaxStakeLongUsd ?? 25,
+      offerNoBoostOver: s.offerNoBoostOver ?? 10,
+      /** boosted bets one player can place a day (0: no limit) */
+      offerDailyMax: s.offerDailyMax ?? 20,
       casinoMin,
       casinoMax,
     };
   }
-  async setSportsRules(patch: { open?: unknown; maxPayoutUsd?: unknown; minStakeUsd?: unknown; maxStakeUsd?: unknown }, actor: string) {
+  async setSportsRules(patch: { open?: unknown; maxPayoutUsd?: unknown; minStakeUsd?: unknown; maxStakeUsd?: unknown; offerBoost?: unknown; offerSecs?: unknown; offerMaxStakeUsd?: unknown; offerLongAt?: unknown; offerBoostLong?: unknown; offerMaxStakeLongUsd?: unknown; offerNoBoostOver?: unknown; offerDailyMax?: unknown }, actor: string) {
     const cur = await this.settings();
     const next = { ...(cur.sports ?? {}) };
+    // Bet Stacks boosts: each checked against a sensible range
+    const num = (k: keyof typeof patch, lo: number, hi: number, label: string, round = 100) => {
+      if (patch[k] === undefined) return;
+      const v = Number(patch[k]);
+      if (!Number.isFinite(v) || v < lo || v > hi) throw new PlatformError('BAD_REQUEST', `${label}: ${lo} to ${hi}`);
+      (next as Record<string, number>)[k] = Math.round(v * round) / round;
+    };
+    num('offerBoost', 0, 1, 'Boost (0.15 = +15%)');
+    num('offerBoostLong', 0, 1, 'Long shot boost (0.10 = +10%)');
+    num('offerSecs', 5, 120, 'Seconds to take a boost', 1);
+    num('offerMaxStakeUsd', 1, 10_000, 'Most staked on a boosted pick ($)');
+    num('offerMaxStakeLongUsd', 1, 10_000, 'Most staked on a boosted long shot ($)');
+    num('offerLongAt', 1.2, 50, 'Long shots start at (decimal odds)');
+    num('offerNoBoostOver', 1.5, 1000, 'No boost over (decimal odds)');
+    num('offerDailyMax', 0, 1000, 'Boosted bets a player can place a day', 1);
     if (patch.open !== undefined) next.open = !!patch.open;
     if (patch.maxPayoutUsd !== undefined) {
       const v = Number(patch.maxPayoutUsd);
@@ -3165,7 +3187,7 @@ export class Platform {
    * More picks boosts: a related pick offered at a boosted price for a few seconds, one chance to take it. The offer is
    * made and timed here; once accepted it's held for 15 minutes for the bet, and used up by it
    */
-  private offers = new Map<string, { id: string; pid: string; fid: string; mid: string; side: string; was: number; price: number; expiresAt: number; acceptedAt?: number; until?: number; used?: boolean }>();
+  private offers = new Map<string, { id: string; pid: string; fid: string; mid: string; side: string; was: number; price: number; expiresAt: number; capUsd?: number; acceptedAt?: number; until?: number; used?: boolean }>();
   async sportsOffer(operatorId: string, externalId: string, a: { fid?: string; mid?: string; side?: string; currency?: string }) {
     const pid = `${operatorId}:${externalId}`;
     const p = await this.player(pid);
@@ -3176,15 +3198,32 @@ export class Platform {
     if (!hit?.f || !hit.m || !hit.o || hit.m.suspended || hit.f.status === 'final') return { offer: null };
     const r = await this.sportsRules();
     const d = decOf(hit.o.price);
-    const bd = 1 + (d - 1) * (1 + r.offerBoost);
+    // too long a shot for a boost, or their boosts for today are used: the pick at its normal price
+    if (d > r.offerNoBoostOver) return { offer: null };
+    if (r.offerDailyMax && (await this.offerDayCount(pid)) >= r.offerDailyMax) return { offer: null };
+    const long = d > r.offerLongAt;
+    const boost = long ? r.offerBoostLong : r.offerBoost;
+    const capUsd = long ? r.offerMaxStakeLongUsd : r.offerMaxStakeUsd;
+    if (!(boost > 0)) return { offer: null };
+    const bd = 1 + (d - 1) * (1 + boost);
     const price = bd >= 2 ? Math.round((bd - 1) * 100) : Math.round(-100 / (bd - 1));
     const now = this.now();
     for (const [k, v] of this.offers) if (now - v.expiresAt > 30 * 60_000) this.offers.delete(k);
     const id = 'of_' + randomHex(8);
     const expiresAt = now + r.offerSecs * 1000;
-    this.offers.set(id, { id, pid, fid, mid, side, was: hit.o.price, price, expiresAt });
+    this.offers.set(id, { id, pid, fid, mid, side, was: hit.o.price, price, expiresAt, capUsd });
     const fx = (await this.settings()).fxToUsd[String(a.currency ?? 'USDT')] ?? 1;
-    return { offer: { id, price, was: hit.o.price, boost: r.offerBoost, expiresAt, secs: r.offerSecs, maxStake: Math.floor((r.offerMaxStakeUsd / fx) * 100) / 100 } };
+    return { offer: { id, price, was: hit.o.price, boost, expiresAt, secs: r.offerSecs, maxStake: Math.floor((capUsd / fx) * 100) / 100 } };
+  }
+  /** boosted bets a player has placed today (UTC) */
+  private async offerDayCount(pid: string) {
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    return ((await this.store.get('heads', `offerday:${pid}:${day}`)) as { n?: number } | undefined)?.n ?? 0;
+  }
+  private async offerDayAdd(pid: string, n: number) {
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    const id = `offerday:${pid}:${day}`;
+    await this.store.put('heads', { id, at: this.now(), n: (await this.offerDayCount(pid)) + n } as never);
   }
   async sportsOfferAccept(operatorId: string, externalId: string, id: string) {
     const o = this.offers.get(String(id));
@@ -3533,9 +3572,12 @@ export class Platform {
     // the most one bet can pay (set in Sports → Performance)
     // a boosted pick: the stake is capped, and the boost is used up by this bet
     if (offerLegs.length) {
-      const capUsd = (await this.sportsRules()).offerMaxStakeUsd;
+      // each boost carries its own cap (lower on long shots); the tightest one counts
+      const rules = await this.sportsRules();
+      const capUsd = Math.min(...offerLegs.map((id) => this.offers.get(id)?.capUsd ?? rules.offerMaxStakeUsd));
       if (stakeUsd / MICRO > capUsd * 1.0001) throw new PlatformError('LIMIT_EXCEEDED', `The most you can stake on a boosted pick is ${(Math.floor((capUsd / fx) * 100) / 100).toLocaleString('en-US')} ${currency}`);
       for (const id of offerLegs) this.offers.set(id, { ...this.offers.get(id)!, used: true });
+      await this.offerDayAdd(pid, offerLegs.length);
     }
     const { maxPayoutUsd } = lim;
     if ((stakeUsd / MICRO) * dec > maxPayoutUsd) {

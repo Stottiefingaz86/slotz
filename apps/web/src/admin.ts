@@ -940,7 +940,7 @@ const secRowSp = (k: string, v: string, act: string) => `<div class="p3-srow"><d
 // ---------------------------------------------------------------- Sportsbook limits (Player 360 card, editor, Sports → Player limits)
 type SpLimits = { status: 'limited' | 'blocked'; factor?: number; minStakeUsd?: number; maxStakeUsd?: number; maxPayoutUsd?: number; noLive?: boolean; noParlays?: boolean; reason: string; by: string; at: number };
 type SpEffective = { blocked: boolean; limited: boolean; minStakeUsd: number; maxStakeUsd: number; maxPayoutUsd: number; live: boolean; parlays: boolean };
-type SpRules = { open: boolean; maxPayoutUsd: number; minStakeUsd: number; maxStakeUsd: number; stakesSet: boolean; casinoMin: number; casinoMax: number };
+type SpRules = { open: boolean; maxPayoutUsd: number; minStakeUsd: number; maxStakeUsd: number; stakesSet: boolean; casinoMin: number; casinoMax: number; offerBoost: number; offerSecs: number; offerMaxStakeUsd: number; offerLongAt: number; offerBoostLong: number; offerMaxStakeLongUsd: number; offerNoBoostOver: number; offerDailyMax: number };
 const usd0 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 /** one line saying what a limit profile does, e.g. "10% of normal stakes · largest $100 · no live" */
 function spLimitLine(l: SpLimits | undefined) {
@@ -1062,6 +1062,22 @@ async function sportsPerfPage() {
       ${secRowSp('Who can bet', rules.open ? 'Everyone signed in, with their real balance.' : 'Test accounts only. Everyone else can browse and is told betting opens soon.', canSet ? `<button class="btn ${rules.open ? 'ghost' : 'gold'} sm" data-sp-open>${rules.open ? 'Close to test accounts only' : 'Open to everyone'}</button>` : '')}
       ${secRowSp('Most one bet can pay', `$${rules.maxPayoutUsd.toLocaleString('en-US')} in winnings and stake together. A bet that could pay more is refused with the stake that fits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="100" step="100" value="${rules.maxPayoutUsd}" data-sp-max aria-label="Most one bet can pay, USD" style="width:130px"><button class="btn ghost sm" data-sp-maxsave>Save</button></span>` : '')}
       ${secRowSp('Stake per bet', `${usd0(rules.minStakeUsd)} to ${usd0(rules.maxStakeUsd)} for every player${rules.stakesSet ? '' : ', the same as the casino’s per-bet limits until you set it here'}. Limited players get less: see Player limits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="0.01" step="0.01" value="${rules.minStakeUsd}" data-sp-minst aria-label="Smallest stake, USD" style="width:90px"><span class="muted">to</span><input type="number" min="1" step="1" value="${rules.maxStakeUsd}" data-sp-maxst aria-label="Largest stake, USD" style="width:110px"><button class="btn ghost sm" data-sp-stsave>Save</button></span>` : '')}</div>`;
+  // Bet Stacks boosts: what each boost adds, the stake caps, and the limits that keep the cost in check
+  const pct = (x: number) => Math.round(x * 1000) / 10;
+  const fld = (name: string, label: string, val: number, unit: string, hint: string, step = '1') => `<label class="bsb-f"><span>${label}</span><span class="bsb-in"><input name="${name}" type="number" min="0" step="${step}" value="${val}" ${canSet ? '' : 'disabled'}><small>${unit}</small></span><em>${hint}</em></label>`;
+  const stacksCard = `<div class="card"><div class="card-h"><h2>Bet Stacks boosts</h2><span class="muted small">Takes effect at once, no deploy</span></div>
+      <p class="muted small">Each pick in a stack is offered at a boosted price for a few seconds. A boost adds to the winnings part of the price (+15%: 2.00 becomes 2.15), so on boosted picks the edge is the player’s. These rules keep that cost small and predictable.</p>
+      <form class="bsb" data-bsb>
+        ${fld('offerBoost', 'Boost', pct(rules.offerBoost), '%', 'Added to the winnings on most picks')}
+        ${fld('offerMaxStakeUsd', 'Most staked on a boosted pick', rules.offerMaxStakeUsd, '$', 'Stake chips stop here')}
+        ${fld('offerLongAt', 'Long shots start over', rules.offerLongAt, 'odds', 'Decimal odds (3.00 = +200)', '0.05')}
+        ${fld('offerBoostLong', 'Long shot boost', pct(rules.offerBoostLong), '%', 'Smaller: long shots cost the most')}
+        ${fld('offerMaxStakeLongUsd', 'Most staked on a boosted long shot', rules.offerMaxStakeLongUsd, '$', '')}
+        ${fld('offerNoBoostOver', 'No boost over', rules.offerNoBoostOver, 'odds', 'Decimal odds (10.00 = +900): shown at the normal price', '0.5')}
+        ${fld('offerSecs', 'Time to take a boost', rules.offerSecs, 'seconds', '')}
+        ${fld('offerDailyMax', 'Boosted bets a player can place a day', rules.offerDailyMax, 'bets', '0 = no limit. After that, picks show at the normal price')}
+        ${canSet ? '<div class="bsb-go"><button class="btn gold sm" type="submit">Save boost rules</button></div>' : ''}
+      </form></div>`;
   const d = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const sg = (n: number) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : ''}${d(Math.abs(n))}</b>`;
   const rows = (xs: Row[], what: string) => xs.length
@@ -1088,6 +1104,7 @@ async function sportsPerfPage() {
       <div class="kpi"><span>Parlays · live</span><b>${t.parlayShare}% · ${t.liveShare}%</b><span class="delta muted">share of bets</span></div>
     </section>
     ${betting}
+    ${stacksCard}
     <div class="card"><div class="card-h"><h2>Biggest games</h2><span class="muted small">By handle and open liability</span></div>${rows(r.games, 'Game')}</div>
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>By sport</h2></div>${rows(r.bySport, 'Sport')}</div>
@@ -1104,6 +1121,20 @@ async function sportsPerfPage() {
     await call('setSportsRules', { patch: { open: !rules.open } });
     toast(rules.open ? 'Sports betting is now for test accounts only' : 'Sports betting is open to everyone', 'ok');
     void sportsPerfPage();
+  });
+  document.querySelector<HTMLFormElement>('[data-bsb]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    const g = (k: string) => Number(f.get(k));
+    const patch = { offerBoost: g('offerBoost') / 100, offerBoostLong: g('offerBoostLong') / 100, offerMaxStakeUsd: g('offerMaxStakeUsd'), offerMaxStakeLongUsd: g('offerMaxStakeLongUsd'), offerLongAt: g('offerLongAt'), offerNoBoostOver: g('offerNoBoostOver'), offerSecs: g('offerSecs'), offerDailyMax: g('offerDailyMax') };
+    if (patch.offerNoBoostOver <= patch.offerLongAt) return toast('“No boost over” has to be higher than where long shots start', 'err');
+    try {
+      await call('setSportsRules', { patch });
+      toast('Boost rules saved', 'ok');
+      void sportsPerfPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
   document.querySelector('[data-sp-stsave]')?.addEventListener('click', async () => {
     const mn = Number(document.querySelector<HTMLInputElement>('[data-sp-minst]')!.value), mx = Number(document.querySelector<HTMLInputElement>('[data-sp-maxst]')!.value);

@@ -83,7 +83,8 @@ describe('event stream', () => {
     const rebuilt = await p.rebuildProfile(id, 'test');
     // totals match (timestamps can differ by a millisecond between a record and its event)
     expect({ ...rebuilt.deposits, firstAt: 0, lastAt: 0 }).toEqual({ ...live.deposits, firstAt: 0, lastAt: 0 });
-    expect({ ...rebuilt.play, lastAt: 0 }).toEqual({ ...live.play, lastAt: 0 });
+    expect({ ...rebuilt.play, firstAt: 0, lastAt: 0 }).toEqual({ ...live.play, firstAt: 0, lastAt: 0 });
+    expect(Math.abs((rebuilt.play.firstAt ?? 0) - (live.play.firstAt ?? 0))).toBeLessThan(1000);
     for (const k of ['vipWagerUsd', 'byGame', 'gamesOpened', 'registeredAt'] as const) expect(rebuilt[k]).toEqual(live[k]);
   });
 
