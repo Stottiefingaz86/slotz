@@ -1,5 +1,8 @@
 # Slotzi RGS
 
+> The full, current architecture and operations documentation is in [`docs/architecture/`](architecture/README.md)
+> (written from the code on 23 Dec 2026). Where this page and that folder disagree, the folder is current.
+
 The remote game server: it owns game sessions, draws every outcome, validates
 every bet, moves money through the operator's wallet, finishes interrupted
 rounds, reconciles with operators and keeps tamper-evident logs. Game clients

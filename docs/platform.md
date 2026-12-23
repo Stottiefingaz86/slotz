@@ -1,5 +1,8 @@
 # Slotmaker platform (RGS, lobby, back office): v1, 6 Dec 2026
 
+> The full, current architecture and operations documentation is in [`docs/architecture/`](architecture/README.md)
+> (written from the code on 23 Dec 2026). Where this page and that folder disagree, the folder is current.
+
 One TypeScript core runs in two places:
 - **Server** (`apps/server`): the real RGS that operators integrate with. Node + SQLite (`node:sqlite`, no native deps); the store is an interface, so Postgres can replace it.
 - **Browser** (`packages/platform/src/client.ts`): the same core on IndexedDB, seeded with demo data. The published demo uses this; it switches to the server automatically when `/api/health` answers.

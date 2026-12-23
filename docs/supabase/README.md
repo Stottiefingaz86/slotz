@@ -1,6 +1,7 @@
 # Setting up the Raw Casino database on Supabase
 
-This is everything Cursor needs to set up the database. The server is not connected yet (that is a Render step for
+This is everything Cursor needs to set up the database. (The server creates the same tables itself on start, so this is
+only needed to prepare a database ahead of time. Full database documentation: [`../architecture/03-database.md`](../architecture/03-database.md).) The server is not connected yet (that is a Render step for
 another day); this only prepares the database so it is ready.
 
 ## What to paste into Cursor
@@ -11,7 +12,7 @@ another day); this only prepares the database so it is ready.
 > expects exactly this shape.
 >
 > After running it:
-> 1. Check there are 33 tables in the `public` schema (listed below), and that Row Level Security is ON for every one of
+> 1. Check there are 42 tables in the `public` schema (listed below), and that Row Level Security is ON for every one of
 >    them with NO policies.
 > 2. Check the triggers `ledger_append_only` and `audit_append_only` exist (they stop anyone editing or deleting money
 >    and audit records).
@@ -22,7 +23,7 @@ another day); this only prepares the database so it is ready.
 >
 > Never show or paste the database password or connection string in chat.
 
-## The tables (33)
+## The tables (42)
 
 | Table | What it holds |
 |---|---|
@@ -59,6 +60,15 @@ another day); this only prepares the database so it is ready.
 | affLogins | affiliate partner-area sign-ins |
 | cxSignals | chat messages with their mood (Player experience) |
 | surveyAnswers | survey answers |
+| links | tracked marketing links (`/go/<code>`) |
+| spend | ad spend entered by staff (cost per sign-up) |
+| mails | each player email sent, with opens and clicks |
+| cashRequests | players' requests for cash while there's no cashier |
+| chatLines | chat messages, including shared bets, wins and levels |
+| raffles | Weekly Raffle draws |
+| raffleEntries | raffle tickets per player per draw |
+| sportsBets | sports bets and their legs |
+| sportsHist | sports price history for charts (3 days) |
 
 Every table has the same shape: `id` (primary key), `sk` (the sort key: a time, a sequence number or a date), seven
 indexed columns pulled out of the record for fast lookups (`operatorId`, `playerId`, `gameId`, `status`, `day`,

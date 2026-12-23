@@ -1,5 +1,8 @@
 # Raw Casino / Raw Studio: handover for Claude
 
+> The full, current architecture and operations documentation is in [`docs/architecture/`](architecture/README.md)
+> (written from the code on 23 Dec 2026). Where this page and that folder disagree, the folder is current.
+
 Read this first. It holds the rules, the decisions and the working steps from the build chats, so a new session (or a new account) can carry on without them.
 
 Owner: Chris, who directs only through chat. There are no human artists, animators or sound designers: all art, animation and audio are made with AI tools and code.

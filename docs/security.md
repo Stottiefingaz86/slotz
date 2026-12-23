@@ -1,5 +1,8 @@
 # Security plan: Raw Casino and Raw Studio
 
+> The full, current architecture and operations documentation is in [`docs/architecture/`](architecture/README.md)
+> (written from the code on 23 Dec 2026). Where this page and that folder disagree, the folder is current.
+
 Gaming sites are attacked every day: bots stuffing leaked passwords, account takeovers to drain balances,
 bonus abuse with many accounts, staff phishing, and floods. This is what is built, what to switch on when
 going live, and what the company still needs to own.
