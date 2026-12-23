@@ -3102,6 +3102,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   const cards = () => [...panel.querySelectorAll<HTMLElement>('.sw-card')];
   const top = () => cards().find((x) => Number(x.dataset.sw) === at && !x.dataset.gone);
   // tickets stack: the deck is as tall as the top ticket plus the edges of the two behind; each ticket's bites sit on its perforation
+  let deckH = 0;
   const sizeDeck = () => {
     const d = panel.querySelector<HTMLElement>('[data-sw-deck]');
     for (const k of cards()) {
@@ -3120,11 +3121,17 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
       const pos = i - at;
       k.dataset.pos = pos < 0 || pos > 4 ? 'far' : String(pos);
     });
-    // every ticket the height of the tallest, so none resizes as it moves up (that was the jump on arrival)
-    for (const k of live) k.style.height = '';
-    const h = Math.max(...live.map((k) => k.offsetHeight));
-    for (const k of live) k.style.height = `${h}px`;
-    d.style.height = `${h + (deck.length - at > 1 ? 30 : deck.length - at > 0 ? 16 : 0)}px`;
+    // every ticket the height of the tallest in the whole stack, measured once and never smaller: nothing resizes as
+    // the stack moves on, so the ticket in front never shifts (that was the jump going to the next one)
+    if (!deckH || live.some((k) => !k.style.height)) {
+      for (const k of live) if (!k.style.height) k.style.height = '';
+      deckH = Math.max(deckH, ...live.map((k) => k.scrollHeight));
+    }
+    // a ticket that needs more room (a long receipt) grows them all once; they never shrink back
+    deckH = Math.max(deckH, t.scrollHeight);
+    for (const k of live) if (k.style.height !== `${deckH}px`) k.style.height = `${deckH}px`;
+    const hh = `${deckH + 30}px`;
+    if (d.style.height !== hh) d.style.height = hh;
   };
   let doneSent = false;
   const count = () => {
