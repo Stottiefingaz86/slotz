@@ -89,11 +89,16 @@ export class InternalWallet implements Wallet {
     return this.move(op, p, c, 1);
   }
 
-  /** back-office top up / adjustment */
+  /**
+   * A balance change outside a round (deposit, withdrawal, staff change, tip, reward, entry fee). Like a bet, it never
+   * takes the balance below zero: it's refused, so what's recorded is always exactly what moved. (It used to stop at
+   * zero, so a bet landing between a caller's balance check and this change could make a tip take less than it gave.)
+   */
   adjust(op: Operator, p: Player, currency: string, amount: Micros) {
     return this.serial(this.acctId(p, currency), async () => {
       const bal = await this.read(op, p, currency);
-      const next = Math.max(0, bal + amount);
+      const next = bal + amount;
+      if (next < 0) throw new PlatformError('INSUFFICIENT_FUNDS', 'That’s more than the balance');
       await this.store.put('accounts', { id: this.acctId(p, currency), playerId: p.id, operatorId: op.id, currency, balance: next });
       return next;
     });

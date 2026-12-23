@@ -64,3 +64,24 @@ describe('the ledger has every money movement', () => {
     expect(await p.playerBalance(pid, 'USDT')).toBe(45 * MICRO);
   });
 });
+
+describe('spending outside a round never takes more than the balance', () => {
+  it('a bet landing between a tip’s balance check and its change: the tip is refused, nothing is made', async () => {
+    const { InternalWallet } = await import('../src/wallet.js');
+    for (let run = 0; run < 20; run++) {
+      const store = slowStore();
+      const w = new InternalWallet(store);
+      const op = { id: HOUSE, openingBalance: 10 * MICRO } as never;
+      const pl = { id: `${HOUSE}:cat` } as never;
+      await w.balance(op, pl, 'USDT');
+      // the tip's caller saw $10 and went ahead; a $5 bet lands just before its change
+      const bet = w.debit(op, pl, { txId: `r${run}:bet`, roundId: `r${run}`, gameId: 'dice', sessionId: 's', currency: 'USDT', amount: 5 * MICRO, type: 'bet' }).then(() => 5 * MICRO, () => 0);
+      const tip = w.adjust(op, pl, 'USDT', -10 * MICRO).then(() => 10 * MICRO, () => 0);
+      const [took, bet5] = await Promise.all([tip, bet]);
+      const left = await w.balance(op, pl, 'USDT');
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left).toBe(10 * MICRO - took - bet5);
+      expect(took + bet5).toBeLessThanOrEqual(10 * MICRO);
+    }
+  });
+});
