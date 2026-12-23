@@ -385,11 +385,10 @@ function slipRoot() {
         return paintSlip();
       }
       if (a === 'more') {
-        // related bets as a swipe deck; with none to offer, back to the board
-        const legs = receipt.bets.flatMap((b) => b.legs.map((l) => ({ fid: l.fid, mid: l.mid })));
+        // the Bet Stacks button: the same stack as everywhere else, with its hour between stacks
         clearReceipt();
         closeSlip();
-        if (!openSwipe(legs)) return;
+        void openBetStack();
         return;
       }
       if (a === 'share') {

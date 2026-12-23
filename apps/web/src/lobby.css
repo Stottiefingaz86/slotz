@@ -7050,3 +7050,10 @@ body.page-sports .m-backrow { display: none; }
 /* Bet Stacks cooling down: the menu row shows the time left, the banner's button says when the next stack is ready */
 .sn-row .sb-cd { position: static !important; flex: none; width: auto !important; height: auto !important; margin-left: auto; padding: 2px 8px; border-radius: 999px; background: #262d34; color: var(--text-2); font-style: normal; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sb-cooling .gbn-cta { font-variant-numeric: tabular-nums; }
+/* phones: Safari paints its own bar with the colour of anything solid pinned to the bottom edge (a black band with a
+   hard line). The fade behind the dock never goes fully solid and stops a hair above the edge, so Safari's bar stays
+   its see-through glass with the page under it */
+@media (max-width: 767px) {
+  .mnav::before { bottom: 1px !important;
+    background: linear-gradient(to top, rgba(14, 17, 20, 0.88) 0%, rgba(14, 17, 20, 0.8) 34%, rgba(14, 17, 20, 0.6) 55%, rgba(14, 17, 20, 0.3) 78%, rgba(14, 17, 20, 0) 100%) !important; }
+}
