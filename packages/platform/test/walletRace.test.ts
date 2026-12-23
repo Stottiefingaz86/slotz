@@ -44,3 +44,23 @@ describe('one balance, many things at once', () => {
     expect(await p.playerBalance(pid, 'USDT')).toBe(1000 * MICRO + moved);
   });
 });
+
+describe('the ledger has every money movement', () => {
+  it('deposits and staff balance changes are in the hash-chained ledger, and the chain still checks', async () => {
+    const store = new MemoryStore();
+    const p = new Platform({ store, books: new DemoBookSource() });
+    await p.createOperator({ id: HOUSE, name: 'House', currencies: ['USDT'], openingBalance: 0 } as never, 'test');
+    await p.updateSettings({ testDeposits: true } as never, 'test');
+    await p.upsertGame(DICE);
+    await p.createSession({ operatorId: HOUSE, playerId: 'ann', gameId: 'dice', currency: 'USDT', mode: 'real' } as never);
+    const pid = `${HOUSE}:ann`;
+    await p.testDeposit(HOUSE, 'ann', 'USDT', 40);
+    await p.adjustBalance(pid, 'USDT', 5 * MICRO, 'goodwill', 'staff@test');
+    const txs = (await store.list('txs', { where: { playerId: pid } as Partial<Tx> })) as Tx[];
+    const ledger = (await store.list('ledger', { where: { playerId: pid } as never })) as { txId: string; type: string }[];
+    for (const t of txs) expect(ledger.some((e) => e.txId === t.id)).toBe(true);
+    expect(ledger.map((e) => e.type).sort()).toEqual(expect.arrayContaining(['adjust', 'deposit']));
+    expect((await p.verifyChain('ledger')).ok).toBe(true);
+    expect(await p.playerBalance(pid, 'USDT')).toBe(45 * MICRO);
+  });
+});

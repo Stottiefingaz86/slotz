@@ -1969,7 +1969,7 @@ export class Platform {
   /** money has arrived: into the balance, logged as a deposit (the first is the FTD, with the welcome spins) */
   private async creditDeposit(op: Operator, p: Player, currency: string, amount: Micros, amountUsd: number, note: string, method: string) {
     const balanceAfter = await this.internal.adjust(op, p, currency, amount);
-    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'deposit', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note });
+    await this.recordTx({ id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'deposit', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note });
     const fresh = await this.player(p.id);
     const first = !fresh.firstDepositAt;
     if (first) {
@@ -4671,7 +4671,7 @@ export class Platform {
     const op = await this.operator(p.operatorId);
     if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'balance is held by the operator (seamless wallet)');
     const balanceAfter = await this.internal.adjust(op, p, currency, amount);
-    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: reason });
+    await this.recordTx({ id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'adjust', amount, currency, balanceAfter, status: 'ok', createdAt: this.now(), note: reason });
     await this.audit(actor, 'wallet.adjust', playerId, { currency, amount, reason });
     return balanceAfter;
   }
@@ -4749,7 +4749,7 @@ export class Platform {
       const op = await this.operator(p.operatorId);
       if (op.walletMode !== 'internal') throw new PlatformError('BAD_REQUEST', 'balance is held by the operator (seamless wallet)');
       const balanceAfter = await this.internal.adjust(op, p, t.currency, amount);
-      await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId, type: 'adjust', amount, currency: t.currency, balanceAfter, status: 'ok', createdAt: this.now(), note: `refund:${txId} ${why}`, roundId: t.roundId });
+      await this.recordTx({ id: randomId('tx_'), operatorId: op.id, playerId, type: 'adjust', amount, currency: t.currency, balanceAfter, status: 'ok', createdAt: this.now(), note: `refund:${txId} ${why}`, roundId: t.roundId });
       await this.audit(actor, 'wallet.refund', playerId, { txId, amount, currency: t.currency, reason: why });
       return { balanceAfter };
     });
@@ -7744,6 +7744,12 @@ export class Platform {
     await this.ledgerAppend(t);
   }
 
+  /** a money movement outside a round (deposit, withdrawal, staff change, refund): its transaction and its ledger entry */
+  private async recordTx(t: Tx) {
+    await this.store.put('txs', t);
+    await this.ledgerAppend(t);
+  }
+
   /** one ledger entry per money movement or change of its state */
   private async ledgerAppend(t: Tx) {
     await this.chainAppend('ledger', (seq) => ({
@@ -9117,7 +9123,7 @@ export class Platform {
         approvals: [], needsTwo: amountUsd >= rules.twoApprovalUsd, flags,
       };
       const balanceAfter = await this.internal.adjust(op, p, currency, -amount);
-      await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: -amount, currency, balanceAfter, status: 'ok', createdAt: now, note: `withdraw:${w.id}` });
+      await this.recordTx({ id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: -amount, currency, balanceAfter, status: 'ok', createdAt: now, note: `withdraw:${w.id}` });
       await this.store.put('payments', w);
       await this.audit(`player:${p.id}`, 'wallet.withdrawRequest', p.id, { id: w.id, amountUsd, coin, network: net.id, flags });
       await this.note(p.id, 'withdraw.requested', { amountUsd, coin, network: net.id, address: w.address });
@@ -9133,7 +9139,7 @@ export class Platform {
     const op = await this.operator(w.operatorId);
     const p = await this.player(w.playerId);
     const balanceAfter = await this.internal.adjust(op, p, w.currency, w.amount);
-    await this.store.put('txs', { id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: w.amount, currency: w.currency, balanceAfter, status: 'ok', createdAt: this.now(), note: `withdraw:${w.id} ${why}` });
+    await this.recordTx({ id: randomId('tx_'), operatorId: op.id, playerId: p.id, type: 'withdraw', amount: w.amount, currency: w.currency, balanceAfter, status: 'ok', createdAt: this.now(), note: `withdraw:${w.id} ${why}` });
     return balanceAfter;
   }
   /** the player takes back a withdrawal nobody has approved yet */
