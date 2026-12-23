@@ -31,11 +31,30 @@ export interface Wallet {
 export class InternalWallet implements Wallet {
   constructor(private store: Store) {}
 
+  /**
+   * Changes to one account, queued one after another. A balance change is read → add → write, and the callers lock
+   * different things (a game session, a sports bet, a claim), so without this two at once on the same account (two game
+   * tabs, a spin while a bet settles) could both read the old balance and one change would be lost. This queue is per
+   * server process: running several servers on one database needs the change done in one SQL statement instead
+   * (docs/architecture/17-scaling-and-internal-services.md).
+   */
+  private queue = new Map<string, Promise<unknown>>();
+  private serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.queue.get(id) ?? Promise.resolve();
+    const run = prev.then(fn, fn);
+    const tail = run.catch(() => undefined);
+    this.queue.set(id, tail);
+    void tail.then(() => {
+      if (this.queue.get(id) === tail) this.queue.delete(id);
+    });
+    return run;
+  }
+
   private acctId(p: Player, cur: string) {
     return `${p.id}|${cur}`;
   }
 
-  async balance(op: Operator, p: Player, cur: string) {
+  private async read(op: Operator, p: Player, cur: string) {
     const a = await this.store.get('accounts', this.acctId(p, cur));
     if (a) return a.balance;
     // new players on internal wallets start with the operator's demo float
@@ -44,14 +63,20 @@ export class InternalWallet implements Wallet {
     return open;
   }
 
-  private async move(op: Operator, p: Player, c: WalletCall, sign: 1 | -1) {
-    const done = await this.store.get('txs', c.txId);
-    if (done?.status === 'ok') return done.balanceAfter ?? (await this.balance(op, p, c.currency));
-    const bal = await this.balance(op, p, c.currency);
-    const next = bal + sign * c.amount;
-    if (next < 0) throw new PlatformError('INSUFFICIENT_FUNDS');
-    await this.store.put('accounts', { id: this.acctId(p, c.currency), playerId: p.id, operatorId: op.id, currency: c.currency, balance: next });
-    return next;
+  balance(op: Operator, p: Player, cur: string) {
+    return this.serial(this.acctId(p, cur), () => this.read(op, p, cur));
+  }
+
+  private move(op: Operator, p: Player, c: WalletCall, sign: 1 | -1) {
+    return this.serial(this.acctId(p, c.currency), async () => {
+      const done = await this.store.get('txs', c.txId);
+      if (done?.status === 'ok') return done.balanceAfter ?? (await this.read(op, p, c.currency));
+      const bal = await this.read(op, p, c.currency);
+      const next = bal + sign * c.amount;
+      if (next < 0) throw new PlatformError('INSUFFICIENT_FUNDS');
+      await this.store.put('accounts', { id: this.acctId(p, c.currency), playerId: p.id, operatorId: op.id, currency: c.currency, balance: next });
+      return next;
+    });
   }
 
   debit(op: Operator, p: Player, c: WalletCall) {
@@ -65,11 +90,13 @@ export class InternalWallet implements Wallet {
   }
 
   /** back-office top up / adjustment */
-  async adjust(op: Operator, p: Player, currency: string, amount: Micros) {
-    const bal = await this.balance(op, p, currency);
-    const next = Math.max(0, bal + amount);
-    await this.store.put('accounts', { id: this.acctId(p, currency), playerId: p.id, operatorId: op.id, currency, balance: next });
-    return next;
+  adjust(op: Operator, p: Player, currency: string, amount: Micros) {
+    return this.serial(this.acctId(p, currency), async () => {
+      const bal = await this.read(op, p, currency);
+      const next = Math.max(0, bal + amount);
+      await this.store.put('accounts', { id: this.acctId(p, currency), playerId: p.id, operatorId: op.id, currency, balance: next });
+      return next;
+    });
   }
 }
 
