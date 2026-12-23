@@ -5422,7 +5422,7 @@ const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['s
 const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
 const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
 const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', 'Game of the Week'], ['hot', 'Hot'], ['popular', 'Popular'], ['new', 'New Release']];
-const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['home', 'Casino'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs'], ['raffle', 'Weekly Raffle'], ['refer', 'Refer-A-Friend']];
+const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['betstacks', 'Bet Stacks'], ['sports', 'Sports'], ['home', 'Casino'], ['theme-table', 'Table Games'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs'], ['raffle', 'Weekly Raffle'], ['refer', 'Refer-A-Friend']];
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
 
 /**
