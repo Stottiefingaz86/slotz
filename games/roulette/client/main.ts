@@ -273,7 +273,11 @@ function setBets(next: Map<string, number>, remember = true) {
 }
 function place(key: string, sign = 1) {
   if (st.busy) return;
-  const v = Math.round(CHIPS[chip]!.v * MICRO);
+  // a free bet: each tap places what's left of it (never more than the chip), so a $0.20 free bet is one tap with any chip
+  const free = freeNow();
+  const left = free ? free.bet - total() : 0;
+  if (free && sign > 0 && left <= 0) return toast(`Your ${fmt(free.bet)} free bet is on the table: spin, or tap Undo to move it`, 'info');
+  const v = free ? Math.min(Math.round(CHIPS[chip]!.v * MICRO), left) : Math.round(CHIPS[chip]!.v * MICRO);
   const next = new Map(bets);
   const now = next.get(key) ?? 0;
   if (sign < 0) {
@@ -281,8 +285,8 @@ function place(key: string, sign = 1) {
     next.delete(key);
   } else {
     if (!next.has(key) && next.size >= 60) return toast('That’s the most bets on one spin', 'info');
-    if (total() + v > st.maxBet) return toast(`Table max is ${fmt(st.maxBet)}`, 'info');
-    if (total() + v > st.balance) return toast('Not enough balance', 'err');
+    if (!free && total() + v > st.maxBet) return toast(`Table max is ${fmt(st.maxBet)}`, 'info');
+    if (!free && total() + v > st.balance) return toast('Not enough balance', 'err');
     next.set(key, now + v);
   }
   audio.play(take('chip', 4), { gain: 0.7, rate: 0.95 + Math.random() * 0.1 });
@@ -292,6 +296,7 @@ function place(key: string, sign = 1) {
 }
 function scale(k: number) {
   if (st.busy || !bets.size) return;
+  if (freeNow()) return toast('A free bet is a set amount: tap Use balance to change your stake', 'info');
   const next = new Map<string, number>();
   for (const [key, v] of bets) {
     const m = Math.round((v * k) / (MICRO / 100)) * (MICRO / 100);
@@ -436,7 +441,8 @@ async function spin() {
   const t = total();
   // a free bet: chips worth exactly its value, spread however you like
   const free = freeNow();
-  if (free && Math.abs(t - free.bet) > 1) return toast(`Your free bet is ${fmt(free.bet)}: place exactly that in chips, or tap Use balance`, 'info');
+  if (free && Math.abs(t - free.bet) > 1)
+    return toast(t > free.bet ? `Your free bet is ${fmt(free.bet)}: tap Clear, then tap a number` : `Your free bet is ${fmt(free.bet)}: tap the table to place the rest`, 'info');
   if (!free && t > st.balance) return toast('Not enough balance', 'err');
   if (!free && t < st.minBet) return toast(`Table min is ${fmt(st.minBet)}`, 'info');
   st.busy = true;
@@ -941,7 +947,7 @@ async function boot() {
   chrome.mount();
   setBalance(a.balance);
   if (a.session.mode !== 'fun') {
-    fb = freeBets({ host: $('[data-ctl] .mid'), money: (m) => fmt(m), hint: (f) => `Place ${fmt(f.bet)} in chips, then spin. It's on us`, onChange: () => sync() });
+    fb = freeBets({ host: $('[data-ctl] .mid'), money: (m) => fmt(m), hint: (f) => `Tap a number to place your ${fmt(f.bet)} free bet, then spin. It's on us`, onChange: () => sync() });
     fb.set(a.freeRounds ?? []);
   }
   w3d = mountWheel($('[data-wheel]'));
