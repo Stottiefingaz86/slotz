@@ -25,6 +25,8 @@ Owner: Chris, who directs only through chat. There are no human artists, animato
 - Say "updated", not "published", for the demo page.
 
 ## Design rules
+**Before any UI work, read [`docs/design/README.md`](docs/design/README.md)** and build from the reference it names (the Log out pop-up, the My Bets ticket, the banner foil, the holo sticker, the silver foil plate, the booster packs). Before showing Chris, run the `design-reviewer` agent (`.claude/agents/design-reviewer.md`) on the change. Add any new design feedback to that guide.
+
 - **Purple** only for real calls to action.
 - **No yellow or gold** in the UI.
 - **Grey, not navy.** Flat, no bevels.
