@@ -35,6 +35,7 @@ the code and an older document disagree, the code wins. The three files in `refe
 | 17 | [Scaling and moving to internal services](17-scaling-and-internal-services.md) | What blocks horizontal scaling, the work to fix it, replacing each outside service |
 | 18 | [Front end](18-front-end.md) | The lobby, sportsbook, back office and game clients; build, routing, browser storage |
 | 19 | [Testing and releasing](19-testing-and-releasing.md) | Tests, type checks, the build, the release flow |
+| 20 | [Front-end codebase review](20-front-end-codebase-review.md) | What the front end uses, measured: tokens, CSS, bundle sizes; the plan for a shadcn-style component library and organised tokens |
 
 Reference (generated):
 

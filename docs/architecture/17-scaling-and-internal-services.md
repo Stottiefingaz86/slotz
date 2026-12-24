@@ -115,6 +115,11 @@ The sweep takes the 1,000 oldest open bets every 15 s; there is no manual settle
 **Fix:** settle from OpticOdds' results stream per fixture (event-driven), index open bets by fixture, add a back-office
 "settle / void leg" action with audit.
 
+### 11. Front-end weight
+
+Every visitor downloads the whole server logic (for a local demo) and all CSS for every area on the first page.
+**Fix:** steps 1 and 6 in [Front-end codebase review](20-front-end-codebase-review.md#the-work-step-by-step).
+
 ## Suggested order
 
 1. Load test; set `DATABASE_CA`; fix S-1 ([Security](16-security.md)).

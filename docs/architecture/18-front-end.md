@@ -1,6 +1,8 @@
 # 18. Front end
 
 Plain TypeScript and the DOM, no framework, built with Vite 8. Four kinds of page, all static files on Vercel.
+A measured review of the code, and the plan to organise its tokens and components, is in
+[Front-end codebase review](20-front-end-codebase-review.md).
 
 | App | Entry | Main code | Lines |
 |---|---|---|---|
