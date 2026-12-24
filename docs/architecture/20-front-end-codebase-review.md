@@ -51,6 +51,24 @@ Across all files:
   each later copy patching the one before. `@media (max-width: 767px)` appears as 121 separate blocks.
 - **1,178 `!important`** declarations, mostly to win against an earlier copy of the same rule.
 
+### Waste in the CSS (measured)
+
+Measured with a CSS parser over all nine files. Unused classes were checked by searching the whole codebase (a sample
+of the flagged ones appears nowhere at all).
+
+| Kind | Amount | Share of 1.3 MB |
+|---|---|---|
+| **Rules for classes no screen uses any more** (old versions such as `lp-vip2`, removed features, renamed classes): 1,348 of 11,838 rules; 415 of 3,492 class names | 124 KB | 9.5% |
+| **Declarations written again later** with the same selector, property and screen size, so the earlier one never applies | 2,629 declarations, 63 KB | 4.8% |
+| Comments (removed by the build, so not shipped) | 96 KB | 7.4% |
+| Images embedded as text (`data:` SVGs) | 18 KB | 1.4% |
+| **Total that can simply be deleted** | **~300 KB** | **~23%** |
+
+That is the safe, mechanical part. The larger waste can't be measured exactly: patches that override earlier rules
+through a different selector (`body.lobby .x` over `.x`), the 121 separate phone blocks, the 1,178 `!important`, and
+one-off values where a token would do. Rebuilt on tokens and shared components, the same screens would likely need
+roughly a third of today's CSS (an estimate, not a measurement).
+
 ### Tokens defined in six places
 
 | Where | Values |
@@ -139,6 +157,7 @@ token file is where it maps in.
 | 1 | **Stop shipping the server logic to visitors**: load the in-browser demo with a dynamic import only on localhost | ~840 KB raw / 263 KB gzip off every first load | Small |
 | 2 | **One token file** (`tokens.css`) with shadcn-style names and today's real values (the grey theme, our purple, our status colours); delete the five other `:root` blocks; alias old names to new ones so nothing breaks | One source of truth | Small |
 | 3 | **Replace raw values with tokens**, file by file, with a script that maps each hex colour, size, radius and shadow to its nearest token and lists the ones that need a decision | 703 colours → ~30, 374 shadows → 3–4 | Medium |
+| 3b | **Delete the dead CSS** found above (unused classes, overwritten declarations), checked with the screenshot tests | ~190 KB of shipped source | Small |
 | 4 | **Fold the overrides**: merge each selector's copies into one rule, merge the media blocks per component, and remove `!important` that only fought an earlier copy | Smaller, predictable CSS | Medium |
 | 5 | **Build the core components** (Option A or B) and replace the 14 one-off button classes, the card variants, inputs, tabs, sheets and toasts | Consistent UI, faster changes | Medium–large |
 | 6 | **Split CSS and code by route** (sports, VIP, raffle, packs load when opened) | Faster first load | Medium |
