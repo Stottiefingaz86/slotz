@@ -44,7 +44,8 @@ environment settings.
 | `packages/math`, `packages/engine`, `packages/shell` | slot maths, the slot engine, the shared in-game interface |
 | `games/<id>` | each game's client and maths spec |
 | `sdk/` | the operator (B2B) API guide, OpenAPI spec and SDKs |
-| `docs/` | documentation; `CLAUDE.md` holds working notes for Claude, the AI assistant used to build this |
+| `docs/` | documentation; [`docs/design/`](docs/design/README.md) is the design guide (reference designs, tokens, rules) |
+| `.claude/agents/` | the `design-reviewer` agent that checks UI changes against the design guide; `CLAUDE.md` holds working notes for Claude, the AI assistant used to build this |
 
 Production: the site on Vercel, the server on Render (Docker), the database on Supabase (Postgres). Details in
 [hosting and configuration](docs/architecture/02-hosting-and-configuration.md).

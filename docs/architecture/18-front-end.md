@@ -79,8 +79,17 @@ and the server never trusts a stored value for money or identity (see [API](04-a
   history, fairness) used by every game, and browser error reporting.
 - `apps/web/src/ui.ts`, `icons.gen.ts`, `charts.ts`, `i18n.ts` (English and Spanish strings), `branding.ts`.
 
-## Design rules the code follows
+## Design rules and reference designs
 
-Purple only for real calls to action; grey surfaces rather than navy; no heavy glows or shadows; Title Case headings;
-mobile-only fixes never change desktop; existing card styles and a subtle foil on hover; sports boosts holographic,
-never orange. Performance first: no framework, images as WebP, lazy game tiles.
+The design guide, [`docs/design/README.md`](../design/README.md), holds the rules and the reference designs every new
+piece of UI must copy: the Log out pop-up for every pop-up, the My Bets ticket for tickets and receipts, the lobby
+banners and their hover foil, the holo price sticker, the silver foil plate, the booster packs' reveals, the odds
+button and the back office pill group, each with its file and class. It also lists the live colour tokens and a
+checklist.
+
+UI changes are checked against it by the `design-reviewer` agent (`.claude/agents/design-reviewer.md`) before they're
+shown for review. Design feedback is added to the guide so it's applied every time after.
+
+In short: purple only for real calls to action; grey surfaces, never navy; no gold; foil on stickers, accents and as a
+hover sheen, never a strong shimmer; no heavy glows or shadows; Title Case headings; mobile first, and phone fixes never
+change desktop; performance first.

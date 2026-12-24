@@ -48,6 +48,9 @@ Older documents that are still accurate for their area: [`../rgs.md`](../rgs.md)
 [`../../sdk/INTEGRATION.md`](../../sdk/INTEGRATION.md) (the operator integration guide), [`../security.md`](../security.md)
 (the security plan). Where they differ from this folder (table counts, dates), this folder is current.
 
+Design: [`../design/README.md`](../design/README.md) is the design guide (reference designs, colour tokens, rules and
+checklist), used with the `design-reviewer` agent in `.claude/agents/`.
+
 ## Key facts
 
 - **Product:** a crypto-first online casino and sportsbook, Raw Casino, live at `rawcasino.io`. Offshore; one operator (the "house"). The same platform can host other operators (B2B) through a signed API.

@@ -49,7 +49,9 @@ npx tsx apps/server/src/main.ts              # SQLite in apps/server/data, serve
 ## How changes are released today
 
 1. Changes are made and committed on a working branch, tested with the suite above and checked by eye on a local
-   preview (the built site served on localhost against a local server and a stand-in sports feed).
+   preview (the built site served on localhost against a local server and a stand-in sports feed). UI changes are
+   built from the reference designs in [`docs/design/README.md`](../design/README.md) and checked by the
+   `design-reviewer` agent first.
 2. Chris reviews the local preview on desktop and phone.
 3. Chris merges and pushes to `main` himself.
 4. CI runs; Vercel builds the site and Render builds and deploys the server automatically.
