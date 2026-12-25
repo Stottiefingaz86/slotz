@@ -2367,6 +2367,8 @@ function paintBal() {
 }
 /** place what's in the slip: a parlay (one bet) or singles (one per staked pick) */
 function placeSlip(): Bet[] | null {
+  // the practice balance is the local demo's; the live site only ever places on the server
+  if (c.demo?.()) return null;
   const out: Bet[] = [];
   const mk = (legs: Pick[], stake: number): Bet => ({ id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), legs: legs.map((l) => ({ ...l })), stake, dec: legsDec(legs), status: 'open', paid: 0, results: {} });
   if (parlayOk() && stakeOf('parlay') > 0) {
@@ -3098,6 +3100,17 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
   const offs = new Map<number, Off | null>();
   let raf = 0;
   const local = !realMode() || stackPreview;
+  /** the live site never places a bet or claims anything on this device: only a signed-in account the server takes
+   *  bets from can (the practice balance is for the local demo) */
+  const blocked = !!c.demo?.() && local;
+  const stopHere = () => {
+    if (!c.signedIn()) {
+      close();
+      c.signIn();
+      return;
+    }
+    c.toast(stackPreview ? 'Bet Stacks bets aren’t available on this server yet. Nothing was placed' : 'Real-money sports bets open soon. Nothing was placed', 'info', { title: 'Betting opens soon' });
+  };
   const { panel, close } = c.modal(`<div class="sw-deck" data-sw-deck>${deck.map((w, i) => swipeCard(w, i, deck.length)).join('')}
       <article class="sw-card sw-end wp sb-lit" data-sw-end><div class="wp-top sw-hero"><i class="tk4-sh" aria-hidden="true"></i><span class="wp-h"><span class="wp-k"><small>Bet Stacks</small></span><span class="sw-big"><b>All done</b></span></span><span class="wp-tools"><button type="button" class="wp-x" data-sw-close aria-label="Close">${SW_X}</button></span></div>
         <div class="sw-endc"><b>That’s every pick for now</b><span data-sw-sum></span></div>
@@ -3339,7 +3352,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const pays = el.querySelector<HTMLElement>('[data-sw-pays]'), lbl = el.querySelector<HTMLElement>('[data-sw-paysl]'), btn = el.querySelector<HTMLElement>('[data-sw-bet]');
     if (pays && price) pays.textContent = usd(st * dec(price));
     if (lbl) lbl.textContent = `$${st} pays`;
-    if (btn) btn.textContent = `Place $${st} bet`;
+    if (btn) btn.textContent = blocked ? (c.signedIn() ? 'Betting opens soon' : 'Sign in to bet') : `Place $${st} bet`;
   };
   const setStake = (v: number) => {
     if (!(v > 0)) return;
@@ -3352,6 +3365,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const el = top();
     const { f, m, o, boosted, price } = priceNow();
     if (!el || !f || !m || !o) return;
+    if (blocked) return stopHere();
     if (m.suspended) return c.toast('That market is paused for a moment. Try again in a few seconds', 'info');
     const stake = stakeFor(capOf(el));
     const pick: Pick = { key: pickKey(f.id, o.id), fid: f.id, mid: m.id, side: o.id.split(':')[1]!, line: o.line, price, label: o.label, market: m.name, match: `${f.away.short} @ ${f.home.short}`.replace(/^(.*) @ (.*)$/, f.sport === 'soccer' ? `${f.home.short} v ${f.away.short}` : '$1 @ $2'), sport: f.sport, start: f.start, ...(boosted ? { boostWas: boosted.was } : {}) };
@@ -3402,6 +3416,7 @@ function openSwipe(src: { fid: string; mid: string }[], given?: Swipe[]) {
     const el = top();
     const k = deck[at]?.casino;
     if (!el || !k?.id) return;
+    if (blocked) return stopHere();
     if ((offs.get(at)?.expiresAt ?? 0) < Date.now()) return c.toast('That offer has gone', 'info');
     cancelAnimationFrame(raf);
     const btn = el.querySelector<HTMLButtonElement>('[data-sw-claim]');
