@@ -3038,6 +3038,22 @@ function confetti(from: HTMLElement) {
   void fireConfetti({ ...base, particleCount: 14, spread: 80, startVelocity: 30, angle: 90, colors: ['#ffd23a', '#f2b630'], shapes: ['circle'], scalar: 1.5, gravity: 1.3, flat: true });
 }
 
+/** a little burst of hearts from the heart when a game goes into Favourites (skipped for reduced motion) */
+let heartShape: ReturnType<typeof fireConfetti.shapeFromPath> | null = null;
+function favBurst(from: HTMLElement) {
+  const r = from.getBoundingClientRect();
+  if (!r.width) return;
+  try {
+    heartShape ??= fireConfetti.shapeFromPath({ path: 'M12 21s-7.4-4.5-9.5-9.1C1 8.4 3.1 4.6 6.7 4.6c2.1 0 3.6 1.2 5.3 3 1.7-1.8 3.2-3 5.3-3 3.6 0 5.7 3.8 4.2 7.3C19.4 16.5 12 21 12 21Z' });
+  } catch {
+    heartShape = null;
+  }
+  const origin = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+  const base = { origin, zIndex: 3000, disableForReducedMotion: true, ticks: 120, gravity: 0.85, startVelocity: 17, colors: ['#ff5c8a', '#ff8fb1', '#b7a6ff', '#ffffff'] };
+  if (heartShape) void fireConfetti({ ...base, particleCount: 14, spread: 70, scalar: 1.7, shapes: [heartShape] });
+  void fireConfetti({ ...base, particleCount: 18, spread: 80, scalar: 0.6, shapes: ['circle'] });
+}
+
 /** taps answer at once: a pressed state on touch-down (iOS only shows :active with a touch listener), and a tiny buzz where phones allow it */
 const PRESSABLE = '.tile, button, a, [data-play], [data-view], .sn-row, .hp-row, .rt-row[data-play], .pr-card, .vbn, .vl, .mc';
 /** a tile's picture has loaded: stop its shimmer (pictures already in the cache are caught after each render) */
@@ -5276,6 +5292,7 @@ async function launch(gameId: string, mode: 'real' | 'fun', mini = false, tourId
       else state.favs.add(g.id);
       store.set('favs', JSON.stringify([...state.favs]));
       const on = state.favs.has(g.id);
+      if (on) favBurst(sv);
       // the heart in the phone's game bar and the Save game button under the game stay in step
       ov.querySelectorAll<HTMLElement>('[data-pl-save]').forEach((b) => {
         b.classList.toggle('on', on);
@@ -7242,7 +7259,7 @@ async function boot() {
     if (fav) {
       const id = fav.dataset.fav!;
       if (state.favs.has(id)) state.favs.delete(id);
-      else state.favs.add(id);
+      else (state.favs.add(id), favBurst(fav));
       store.set('favs', JSON.stringify([...state.favs]));
       $$(`[data-fav="${id}"]`).forEach((b) => b.classList.toggle('on', state.favs.has(id)));
       if (state.view === 'favourites') renderContent();
