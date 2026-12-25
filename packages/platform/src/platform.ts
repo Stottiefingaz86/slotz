@@ -1652,10 +1652,12 @@ export class Platform {
     return op.games[g.id] ?? { enabled: true, rtpVariant: Object.keys(g.rtpVariants).sort().reverse()[0] ?? '96', bonusBuy: true };
   }
   /** the RTP an Original plays at for this operator (Back office → Games); 99% unless set lower */
-  origRtp(op: Operator, g: GameEntry) {
+  /** an Original's RTP; demo sessions ('fun') use the demo setting when there is one (never Crash: its round is shared) */
+  origRtp(op: Operator, g: GameEntry, mode?: string) {
     if (!rtpAdjustable(g.mechanic)) return DEFAULT_ORIGINAL_RTP;
-    const v = this.gameCfg(op, g).originalRtp;
-    return validOriginalRtp(v) ? v : DEFAULT_ORIGINAL_RTP;
+    const c = this.gameCfg(op, g);
+    if (mode === 'fun' && g.mechanic !== 'crash' && validOriginalRtp(c.demoRtp)) return c.demoRtp;
+    return validOriginalRtp(c.originalRtp) ? c.originalRtp : DEFAULT_ORIGINAL_RTP;
   }
 
   // ------------------------------------------------------------------ operators
@@ -1708,6 +1710,10 @@ export class Platform {
       if (!rtpAdjustable(g.mechanic)) throw new PlatformError('BAD_REQUEST', `${g.name}'s RTP comes from its own rules or maths and can't be changed here`);
       if (!validOriginalRtp(cfg.originalRtp)) throw new PlatformError('BAD_REQUEST', 'RTP: 94%, 95%, 96%, 97%, 98% or 99%');
     }
+    if (cfg.demoRtp !== undefined && cfg.demoRtp !== null) {
+      if (!rtpAdjustable(g.mechanic) || g.mechanic === 'crash') throw new PlatformError('BAD_REQUEST', `${g.name} plays at one RTP for demo and real money`);
+      if (!validOriginalRtp(cfg.demoRtp)) throw new PlatformError('BAD_REQUEST', 'Demo RTP: 94%, 95%, 96%, 97%, 98% or 99%');
+    }
     if (cfg.blockedCountries) {
       cfg.blockedCountries = [...new Set(cfg.blockedCountries.map((c) => String(c).trim().toUpperCase()).filter(Boolean))];
       if (cfg.blockedCountries.some((c) => !/^[A-Z]{2}$/.test(c))) throw new PlatformError('BAD_REQUEST', 'Countries: two-letter codes like GB, US, ES');
@@ -1715,7 +1721,7 @@ export class Platform {
     for (const k of ['minVipLevel', 'maxVipLevel'] as const) if (cfg[k] !== undefined && cfg[k] !== null && !(Number.isInteger(cfg[k]) && cfg[k]! >= 0 && cfg[k]! < LEVELS.length)) throw new PlatformError('BAD_REQUEST', 'VIP level');
     if (cfg.maxBetUsd !== undefined && cfg.maxBetUsd !== null && !(Number(cfg.maxBetUsd) > 0)) throw new PlatformError('BAD_REQUEST', 'Most a player can bet: more than $0');
     op.games[gameId] = { ...cur, ...cfg };
-    for (const k of ['maxVipLevel', 'maxBetUsd', 'minVipLevel'] as const) if (op.games[gameId]![k] === null) delete op.games[gameId]![k];
+    for (const k of ['maxVipLevel', 'maxBetUsd', 'minVipLevel', 'demoRtp'] as const) if (op.games[gameId]![k] === null) delete op.games[gameId]![k];
     await this.store.put('operators', op);
     await this.audit(actor, 'operator.game', `${id}/${gameId}`, cfg);
     return op;
@@ -7143,7 +7149,9 @@ export class Platform {
       balance,
       game: { id: game.id, name: game.name, rtp: game.rtpVariants[s.rtpVariant], bonusBuy: cfg.bonusBuy && !!game.bonusBuyCost, maxWinX: game.maxWinX },
       /** Originals: the RTP their payouts are worked out at (multipliers, tables, the fairness check) */
-      originalRtp: this.origRtp(op, game),
+      originalRtp: this.origRtp(op, game, s.mode),
+      /** in demo: the real-money RTP, so a game whose demo pays differently can show players both */
+      ...(s.mode === 'fun' && rtpAdjustable(game.mechanic) ? { realRtp: this.origRtp(op, game) } : {}),
       limits: op.limits,
       /** largest payout of one round in the session currency (micros), 0 = no amount cap */
       maxWinAmount: op.limits.maxWin ? Math.floor(op.limits.maxWin / ((await this.settings()).fxToUsd[s.currency] ?? 1)) : 0,
@@ -7903,7 +7911,7 @@ export class Platform {
     seeds.nonce += 1;
     await this.store.put('seeds', seeds);
     // the casino's RTP for this game (Originals with a setting): it shapes the payouts and is kept on the round
-    const rtp = this.origRtp(op, game);
+    const rtp = this.origRtp(op, game, s.mode);
     const o = await outcome(seeds.serverSeed, seeds.clientSeed, seeds.nonce, rtp);
     if (rtp < DEFAULT_ORIGINAL_RTP) o.tags = [...o.tags, rtpTag(rtp)];
     const cap = await this.winCap(op, game, bet, s.currency);
@@ -8050,7 +8058,7 @@ export class Platform {
     const side = req.side, n = Math.round(Number(req.coins)), k = Math.round(Number(req.atLeast));
     // the casino's RTP sets the smallest choice offered (a win always pays at least 1.0102×)
     const s0 = await this.session(token), g0 = await this.store.get('games', s0.gameId);
-    const rtp0 = g0 ? this.origRtp(await this.operator(s0.operatorId), g0) : DEFAULT_ORIGINAL_RTP;
+    const rtp0 = g0 ? this.origRtp(await this.operator(s0.operatorId), g0, s0.mode) : DEFAULT_ORIGINAL_RTP;
     if (!coinValid(side, n, k, rtp0)) throw new PlatformError('BAD_REQUEST', 'pick heads or tails, 1–20 coins and how many must land');
     const r = await this.instantRound(token, 'coinflip', req, async (ss, cs, nonce, rtp) => {
       const mult = coinMultiplier(n, k, rtp);
@@ -8228,7 +8236,7 @@ export class Platform {
     const round: Round = {
       id: 'rnd_' + randomHex(12), operatorId: op.id, playerId: p.id, sessionId: s.id, gameId: game.id, mode: 'base', playMode: s.mode, tournamentId: s.tournamentId,
       currency: s.currency, bet, stake: bet, win: 0, payoutX: 0, bookId: 0, rtpVariant: s.rtpVariant, serverSeedHash: seeds.serverSeedHash,
-      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: cars, status: 'open', tags: ['chicken', `difficulty:${req.difficulty}`, ...(this.origRtp(op, game) < DEFAULT_ORIGINAL_RTP ? [rtpTag(this.origRtp(op, game))] : [])], createdAt: this.now(),
+      clientSeed: seeds.clientSeed, nonce: seeds.nonce, ticket: cars, status: 'open', tags: ['chicken', `difficulty:${req.difficulty}`, ...(this.origRtp(op, game, s.mode) < DEFAULT_ORIGINAL_RTP ? [rtpTag(this.origRtp(op, game, s.mode))] : [])], createdAt: this.now(),
     };
     await this.store.put('rounds', round);
     let balance: Micros;
@@ -8260,7 +8268,7 @@ export class Platform {
     }
     round.status = 'debited';
     await this.store.put('rounds', round);
-    const rtp = this.origRtp(op, game);
+    const rtp = this.origRtp(op, game, s.mode);
     s.chicken = { roundId: round.id, ...(fb ? { free: fb.id } : {}), nonce: seeds.nonce, serverSeedHash: seeds.serverSeedHash, clientSeed: seeds.clientSeed, difficulty: req.difficulty, bet, cars, lane: 0, status: 'open', ...(rtp < DEFAULT_ORIGINAL_RTP ? { rtp } : {}) };
     await this.store.put('sessions', s);
     return this.chickenPublic(s.chicken, { balance });

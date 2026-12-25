@@ -101,4 +101,28 @@ describe('Originals RTP setting: the platform', () => {
     // 1.92× on a coin flip: sd of the mean over 30k flips ≈ 0.55%, so ±2%
     expect(Math.abs(won / staked - 0.96)).toBeLessThan(0.02);
   }, 60_000);
+
+  it('demo can pay its own RTP: demo sessions use it and are told the real-money RTP; real money is untouched; never Crash', async () => {
+    const { p } = await setup();
+    await p.upsertGame(game('crash', 'crash'));
+    await p.setOperatorGame(HOUSE, 'dice', { originalRtp: 0.96, demoRtp: 0.99 }, 'boss');
+    const fun = (await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'dice', currency: 'USDT', mode: 'fun' } as never)).sessionId;
+    const real = (await p.createSession({ operatorId: HOUSE, playerId: 'bob', gameId: 'dice', currency: 'USDT' })).sessionId;
+    const af = (await p.authenticate(fun)) as { originalRtp: number; realRtp?: number };
+    const ar = (await p.authenticate(real)) as { originalRtp: number; realRtp?: number };
+    expect(af.originalRtp).toBe(0.99);
+    expect(af.realRtp).toBe(0.96);
+    expect(ar.originalRtp).toBe(0.96);
+    expect(ar.realRtp).toBeUndefined();
+    const df = await p.diceBet(fun, { bet: 1 * MICRO, mode: 'under', points: [50] });
+    expect(df.x === 0 || df.x === 1.98).toBe(true);
+    const dr = await p.diceBet(real, { bet: 1 * MICRO, mode: 'under', points: [50] });
+    expect(dr.x === 0 || dr.x === 1.92).toBe(true);
+    await expect(p.setOperatorGame(HOUSE, 'crash', { demoRtp: 0.99 }, 'boss')).rejects.toThrow(/one RTP/);
+    await expect(p.setOperatorGame(HOUSE, 'roulette', { demoRtp: 0.99 }, 'boss')).rejects.toThrow(/one RTP/);
+    await expect(p.setOperatorGame(HOUSE, 'dice', { demoRtp: 0.9 }, 'boss')).rejects.toThrow(/94%/);
+    // back to the same as real money
+    await p.setOperatorGame(HOUSE, 'dice', { demoRtp: null }, 'boss');
+    expect(((await p.authenticate(fun)) as { originalRtp: number }).originalRtp).toBe(0.96);
+  });
 });

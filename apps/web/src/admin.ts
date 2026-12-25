@@ -6668,7 +6668,7 @@ async function gameAccessHtml() {
     ['slot', 'Slots', 'Each version is its own maths'],
     ['scratch', 'Scratch cards', 'Each version is its own maths'],
   ];
-  const gcfg = (id: string) => ((op.games as Record<string, { originalRtp?: number; rtpVariant?: string }>)[id] ?? {});
+  const gcfg = (id: string) => ((op.games as Record<string, { originalRtp?: number; demoRtp?: number; rtpVariant?: string }>)[id] ?? {});
   const variants = (g: GameEntry) => Object.entries(g.rtpVariants ?? {}).sort((x, y) => y[1] - x[1]);
   const rtpOf = (g: GameEntry) => {
     if (group(g) === 'orig') return gcfg(g.id).originalRtp ?? 0.99;
@@ -6685,20 +6685,55 @@ async function gameAccessHtml() {
       return `<div class="ortp-seg" role="radiogroup" aria-label="${esc(g.name)} RTP">${vs.map(([k, r]) => `<button type="button" role="radio" aria-checked="${Math.abs(r - v) < 1e-9}" class="${Math.abs(r - v) < 1e-9 ? 'on' : ''}" data-ortp-g="${esc(g.id)}" data-ortp-k="${esc(k)}" data-ortp-v="${r}" ${canSet ? '' : 'disabled'}>${pct2(r)}</button>`).join('')}</div>`;
     return `<span class="ortp-fix">${pct2(v)}</span><span class="muted small ortp-why">${group(g) === 'table' ? 'Standard rules' : 'One version'}</span>`;
   };
+  // demo play: same maths as real money, unless an Original (not Crash, whose round is shared) gets its own demo RTP
+  const demoCell = (g: GameEntry) => {
+    if (group(g) === 'orig' && g.mechanic !== 'crash') {
+      const d = gcfg(g.id).demoRtp;
+      return `<select class="ortp-demo-sel${d ? ' set' : ''}" data-ortp-demo="${esc(g.id)}" aria-label="${esc(g.name)} demo RTP" ${canSet ? '' : 'disabled'}><option value="">Same as real</option>${RTPS.map((r) => `<option value="${r}" ${d !== undefined && Math.abs(d - r) < 1e-9 ? 'selected' : ''}>${Math.round(r * 100)}%</option>`).join('')}</select>`;
+    }
+    const why = g.mechanic === 'crash' ? 'Demo and real-money players share the same round' : 'Demo play uses the same maths as real money';
+    return `<span class="ortp-demo" title="${why}">Same as real</span>`;
+  };
   const rtpCard = live.length ? `<div class="card" data-ortp data-op="${esc(op.id)}"><div class="card-h"><h2>Game RTP</h2><span class="muted small">What each game pays back, for real money and in demo play. A change applies from the next bet</span></div>
     <table class="tbl ortp"><thead><tr><th>Game</th><th>Real money pays back</th><th>Demo</th><th class="r">House edge</th><th class="r">Casino keeps on $10,000 wagered</th></tr></thead>
     ${GROUPS.map(([k, name, note]) => { const gs = live.filter((g) => group(g) === k); return gs.length ? `<tbody><tr class="ortp-grp"><td colspan="5"><b>${name}</b><span class="muted small">${note}</span></td></tr>
       ${gs.map((g) => { const v = rtpOf(g); return `<tr><td><b>${esc(g.name)}</b>${g.status === 'disabled' ? ' <span class="pill">Off</span>' : ''}</td><td>${pills(g, v)}</td>
-        <td><span class="ortp-demo" title="Demo play uses the same maths as real money">Same as real</span></td>
+        <td>${demoCell(g)}</td>
         <td class="r num">${pct2(1 - v)}</td><td class="r num">${usd((1 - v) * 10_000 * M)}</td></tr>`; }).join('')}</tbody>` : ''; }).join('')}
     </table>
-    <p class="muted small ortp-note">Originals at 99% match Stake, Rainbet and most crypto casinos; players compare multipliers (Dice at 50% pays 1.98× at 99%, 1.94× at 97%). Slots and scratch cards play from pre-played results made for one RTP, so a lower version (say 94%) is a new set of results from the slot maker; once added, it appears here as a choice. Demo play always uses the real-money maths, so what players see in demo is what they get.</p></div>` : '';
+    <p class="muted small ortp-note">Originals at 99% match Stake, Rainbet and most crypto casinos; players compare multipliers (Dice at 50% pays 1.98× at 99%, 1.94× at 97%). Slots and scratch cards play from pre-played results made for one RTP, so a lower version (say 94%) is a new set of results from the slot maker; once added, it appears here as a choice. Demo play uses the real-money maths unless you give an Original its own demo RTP; players in demo then see both figures ("Demo pays 99% · real money 96%"). Crash can't differ: everyone plays the same round.</p></div>` : '';
   return `${rtpCard}<div class="card" data-ga data-op="${esc(op.id)}"><div class="card-h"><h2>Who can play each game</h2><span class="muted small">Switch a game off, close it for maintenance, hide it in some countries or keep it for some VIP levels</span></div>
     <table class="tbl"><thead><tr><th>Game</th><th>Status</th><th>VIP levels</th><th>Not offered in</th><th class="r">Biggest bet</th><th></th></tr></thead><tbody>
     ${rows.map((g) => { const c = cfg(g.id); const st = c.enabled === false ? '<span class="pill">Off</span>' : c.maintenance ? '<span class="pill warn">Maintenance</span>' : '<span class="pill ok">On</span>'; return `<tr><td>${esc(g.name)}</td><td>${st}</td><td>${esc(who(c))}</td><td>${c.blockedCountries?.length ? c.blockedCountries.map((x) => `<span title="${esc(countryName(x))}">${flagOf(x)} ${esc(x)}</span>`).join(' ') : '<span class="muted">Nowhere</span>'}</td><td class="r num">${c.maxBetUsd ? usd(c.maxBetUsd * M) : '<span class="muted">Site limit</span>'}</td><td class="r">${can('operators:write') ? `<button class="btn ghost sm" data-ga-edit="${esc(g.id)}">Change</button>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
 function bindGameAccess(after: () => void) {
+  // demo RTP for an Original: confirm, then saved for the next demo bet
+  document.querySelector<HTMLElement>('[data-ortp]')?.addEventListener('change', (e) => {
+    const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-ortp-demo]');
+    if (!sel) return;
+    const g = games.find((x) => x.id === sel.dataset.ortpDemo)!;
+    const opId = (sel.closest('[data-ortp]') as HTMLElement).dataset.op!;
+    const v = sel.value ? Number(sel.value) : null;
+    const pc = v ? Math.round(v * 100) : 0;
+    const { panel, close } = modal(`<span class="kicker">${esc(g.name)} · demo</span><h3>${v ? `Demo pays ${pc}% on ${esc(g.name)}?` : `Demo pays the same as real money on ${esc(g.name)}?`}</h3>
+      <p class="muted">${v ? `From the next demo bet, ${esc(g.name)} in demo returns ${pc}% of what's wagered. Real money doesn't change. Players in demo see both figures at the top of the game, so they know what real money pays.` : `From the next demo bet, ${esc(g.name)} in demo uses the real-money maths again.`}</p>
+      <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button type="button" class="btn gold sm" data-go>${v ? `Set demo to ${pc}%` : 'Same as real'}</button></div>`);
+    let saved = false;
+    const revert = () => { if (!saved) after(); };
+    panel.querySelector('[data-x]')!.addEventListener('click', () => { close(); revert(); });
+    panel.querySelector('[data-go]')!.addEventListener('click', async () => {
+      try {
+        await call('setOperatorGame', { id: opId, gameId: g.id, cfg: { demoRtp: v } });
+        saved = true;
+        close();
+        toast(v ? `${g.name} demo now pays ${pc}%` : `${g.name} demo pays the same as real money`, 'ok');
+        after();
+      } catch (er) {
+        toast(errMsg(er), 'err');
+      }
+    });
+  });
   // Originals RTP: pick a level, confirm, saved for the next bet
   document.querySelector<HTMLElement>('[data-ortp]')?.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ortp-v]');

@@ -1,4 +1,5 @@
 import { freeBets, type FreeBets, type FreeRound } from '../../../packages/shell/src/freeBets.js';
+import { demoRtpNote } from '../../../packages/shell/src/demoRtp.js';
 import '@fontsource-variable/outfit';
 import './style.css';
 import { CHICKEN_CARS, CHICKEN_DIFFICULTIES, carLanes, chickenCars, chickenLadder, chickenLanes, chickenSurvival, type ChickenDifficulty } from '../../../packages/platform/src/chicken.js';
@@ -583,9 +584,10 @@ async function boot() {
     session = l.sessionId;
   }
   st.session = session;
-  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; originalRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
+  const a = await call<{ freeRounds?: FreeRound[]; balance: number; maxWinAmount?: number; originalRtp?: number; realRtp?: number; session: { mode: string; currency: string }; fairness: { serverSeedHash: string; clientSeed: string; nonce: number } }>('authenticate');
   maxWinAmount = a.maxWinAmount ?? 0;
   RTP = a.originalRtp ?? 0.99;
+  if (a.realRtp !== undefined) demoRtpNote(RTP, a.realRtp);
   st.currency = a.session.currency;
   st.fun = a.session.mode === 'fun';
   st.serverSeedHash = a.fairness.serverSeedHash;

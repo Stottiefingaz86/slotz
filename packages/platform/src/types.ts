@@ -90,6 +90,9 @@ export interface OperatorGameConfig {
   rtpVariant: string;
   /** Originals (dice, plinko, wheel, crash, chicken): the RTP they pay at, 0.94–0.99; unset is 0.99 */
   originalRtp?: number;
+  /** Originals except Crash (one shared round for everyone): the RTP demo play pays at, 0.94–0.99; unset is the same as
+   *  real money. Players in demo always see both figures. */
+  demoRtp?: number | null;
   bonusBuy: boolean;
   /** countries (ISO codes) where the game isn't offered: hidden from the lobby and refused at launch */
   blockedCountries?: string[];

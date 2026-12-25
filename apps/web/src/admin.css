@@ -2089,6 +2089,9 @@ body.bo [data-wns] .sx-in input[name="cta"] { width: 100%; }
 .ortp-grp .muted { margin-left: 10px; }
 .ortp-fix { display: inline-grid; place-items: center; min-width: 64px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--s1, #161a1f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ortp-why { margin-left: 10px; }
+.ortp-demo-sel { height: 30px; padding: 0 28px 0 10px; border: 0; border-radius: 8px; background: var(--s1, #161a1f) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238f99a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); color: var(--muted, #8f99a6); font-size: 12.5px; font-weight: 600; appearance: none; cursor: pointer; }
+.ortp-demo-sel.set { color: var(--text, #e8ecf0); font-weight: 700; }
+.ortp-demo-sel:disabled { cursor: default; }
 .ortp-demo { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); color: var(--muted, #8f99a6); font-size: 12px; font-weight: 600; }
 
 /* show password: an eye inside the field */
