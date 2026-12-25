@@ -6792,9 +6792,12 @@ async function gamePerfPage() {
   const rtpCell = (g: G) => {
     const v = rtpVerdict(g.stake, g.win, g.expected, g.rounds, sds[g.id] ?? 6);
     if (!v) return '—';
-    const words = { normal: 'Normal', watch: 'Watch', check: 'Check' }[v.status];
-    const why = v.status === 'normal' ? `Within luck for ${num(g.rounds)} rounds: the maths pay ${v.expected.toFixed(1)}%, and anything from ${Math.max(0, v.low).toFixed(0)}% to ${v.high.toFixed(0)}% is normal at this many rounds.` : `The maths pay ${v.expected.toFixed(1)}%. Luck would be this far over about 1 time in ${num(v.odds)} at ${num(g.rounds)} rounds.${v.status === 'check' ? ' Check the game.' : ''}`;
-    return `${pct(g.win / g.stake)}<span class="rtp-tag k-${v.status}" title="${esc(why)}">${words}</span><div class="muted small">maths ${v.expected.toFixed(1)}%</div>`;
+    // too little play to judge: luck alone could move the RTP more than 10 points either way
+    const early = v.status === 'normal' && v.high - v.expected > 10;
+    const status = early ? 'early' : v.status;
+    const words = { normal: 'Normal', watch: 'Watch', check: 'Check', early: 'Too early' }[status];
+    const why = early ? `Only ${num(g.rounds)} round${g.rounds === 1 ? '' : 's'}: at this many, luck alone can land anywhere from ${Math.max(0, v.low).toFixed(0)}% to ${v.high.toFixed(0)}%. The maths pay ${v.expected.toFixed(1)}%; give it more play before reading anything into it.` : v.status === 'normal' ? `Within luck for ${num(g.rounds)} rounds: the maths pay ${v.expected.toFixed(1)}%, and anything from ${Math.max(0, v.low).toFixed(0)}% to ${v.high.toFixed(0)}% is normal at this many rounds.` : `The maths pay ${v.expected.toFixed(1)}%. Luck would be this far over about 1 time in ${num(v.odds)} at ${num(g.rounds)} rounds.${v.status === 'check' ? ' Check the game.' : ''}`;
+    return `${pct(g.win / g.stake)}<span class="rtp-tag k-${status}" title="${esc(why)}">${words}</span><div class="muted small">maths ${v.expected.toFixed(1)}%</div>`;
   };
   const tot = list.reduce((t, g) => ({ stake: t.stake + g.stake, ggr: t.ggr + g.stake - g.win, rounds: t.rounds + g.rounds }), { stake: 0, ggr: 0, rounds: 0 });
   const allPlayers = new Set(list.flatMap((g) => [...g.players]));

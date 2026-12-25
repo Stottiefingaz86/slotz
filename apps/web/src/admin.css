@@ -1952,6 +1952,7 @@ body.bo .rtp-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; bo
 body.bo .rtp-tag.k-normal { background: rgba(62, 224, 143, .12); color: #3ee08f; }
 body.bo .rtp-tag.k-watch { background: rgba(255, 179, 92, .14); color: #ffb35c; }
 body.bo .rtp-tag.k-check { background: rgba(255, 92, 122, .14); color: #ff5c7a; }
+body.bo .rtp-tag.k-early { background: rgba(255, 255, 255, .06); color: var(--muted, #8f99a6); }
 
 /* ---------------------------------------------------------------- Marketing → Emails */
 .em-status { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); font-size: 13px; color: var(--text-2); line-height: 1.5; }
