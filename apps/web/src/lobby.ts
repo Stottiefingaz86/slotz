@@ -256,6 +256,9 @@ if (!state.player) {
 
 /** a game is NEW for its first 7 days after release */
 const NEW_DAYS = 7;
+/** a "New releases" carousel: the last 30 days, the same as the back office's preview and its label */
+const NEW_ROW_DAYS = 30;
+const isRecent = (g: { releasedAt?: string; status?: string }) => g.status !== 'disabled' && Date.now() - (Date.parse(String(g.releasedAt ?? '')) || 0) < NEW_ROW_DAYS * 86_400_000;
 const gotwId = (at = Date.now()): string => gotwOf(state.games as never, at);
 const isNew = (g: { releasedAt?: string; status?: string }) => g.status !== 'disabled' && Date.now() - (Date.parse(String(g.releasedAt ?? '')) || 0) < NEW_DAYS * 86_400_000;
 const byId = (id: string) => state.games.find((g) => g.id === id);
@@ -479,7 +482,7 @@ function inView(g: LobbyGame, v: string) {
     case 'scratch':
       return kindOf(g) === v;
     case 'new':
-      return isNew(g);
+      return isRecent(g);
     case 'bonus-buy':
       return !!g.bonusBuyCost;
     case 'wheel':
@@ -601,7 +604,7 @@ function casinoRow(r: ContentRow, live: LobbyGame[]) {
       break;
     }
     case 'new':
-      games = by(isNew);
+      games = by(isRecent).sort((a, b) => (Date.parse(String(b.releasedAt ?? '')) || 0) - (Date.parse(String(a.releasedAt ?? '')) || 0));
       break;
     case 'bonus-buy':
       games = by((g) => !!g.bonusBuyCost);
