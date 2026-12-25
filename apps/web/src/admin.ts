@@ -92,6 +92,7 @@ const theoOf = (a: Pick<Agg, 'stake' | 'expected'>) => (a.stake ? a.expected / a
 const statusPill = (s: string) => `<span class="pill s-${esc(s)}">${esc(s === 'debited' ? 'in progress' : s === 'rolledBack' ? 'refunded' : s)}</span>`;
 
 const ICON: Record<string, string> = {
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   dashboard: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/>',
   device: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
@@ -153,7 +154,7 @@ const AREAS: Area[] = [
   { id: 'money', label: 'Money', icon: 'recon', blurb: 'Profit, what you owe players, withdrawals, deposits and bonus cost', pages: [['finance', 'Profit & loss', 'chart'], ['cashrequests', 'Cash requests', 'gift'], ['withdrawals', 'Withdrawals', 'upload'], ['deposits', 'Deposits', 'download'], ['bonuscost', 'Bonus cost', 'gift']] },
   { id: 'cms', label: 'Content', icon: 'pen', blurb: 'What players see: pages, carousels, banners, footer and SEO', pages: [['hero', 'Home page', 'image'], ['content', 'Casino page', 'lobby'], ['footer', 'Footer', 'copy'], ['seo', 'SEO & guides', 'globe'], ['media', 'Media', 'image'], ['branding', 'Branding', 'palette']] },
   { id: 'marketing', label: 'Marketing', icon: 'megaphone', blurb: 'Rewards, VIP, affiliates, race and free spins', pages: [['traffic', 'Traffic & links', 'globe'], ['churn', 'Churn & win-back', 'reports'], ['campaigns', 'Campaigns', 'bolt'], ['promocodes', 'Promo codes', 'gift'], ['emails', 'Emails', 'mail'], ['emailresults', 'Email results', 'reports'], ['missions', 'Missions', 'trophy'], ['boosts', 'Boosts', 'bolt'], ['segments', 'Segments', 'players'], ['promos', 'Promotions & VIP', 'gift'], ['tournaments', 'Tournaments', 'trophy'], ['affiliates', 'Affiliates', 'operators'], ['raf', 'Refer-A-Friend', 'players'], ['freespins', 'Free spins', 'bolt'], ['packs', 'Booster packs', 'copy'], ['rain', 'Chat rain', 'rain'], ['raffle', 'Weekly Raffle', 'ticket'], ['news', 'What\'s new', 'bolt']] },
-  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports: how the book is doing, who’s waiting, and the OpticOdds feed', pages: [['sportsperf', 'Performance', 'chart'], ['sportslimits', 'Player limits', 'shield'], ['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
+  { id: 'sports', label: 'Sports', icon: 'sports', blurb: 'Raw Sports: how the book is doing, who’s waiting, and the OpticOdds feed', pages: [['sportsperf', 'Performance', 'chart'], ['sportsticker', 'Bet ticker', 'bolt'], ['sportslimits', 'Player limits', 'shield'], ['sportsrules', 'Settings', 'sliders'], ['sportswait', 'Waitlist', 'players'], ['sportsfeed', 'Odds feed', 'pulse']] },
   { id: 'games', label: 'Games', icon: 'games', blurb: 'How each game is doing and its PAR sheet: RTP, hit rate and volatility', pages: [['gameperf', 'Games', 'games'], ['launches', 'Launches', 'bolt'], ['par', 'PAR sheets', 'par']] },
   { id: 'system', label: 'System', icon: 'team', blurb: 'Site health, team and the audit trail', pages: [['sitestatus', 'Site status', 'globe'], ['health', 'Site health', 'pulse'], ['security', 'Security', 'shield'], ['rgs', 'Game server jobs', 'rgs'], ['team', 'Team & settings', 'team'], ['audit', 'Audit log', 'audit'], ['help', 'Help centre', 'audit']] },
   // off the menu (set up from Claude); still open from a link
@@ -943,7 +944,7 @@ const secRowSp = (k: string, v: string, act: string) => `<div class="p3-srow"><d
 // ---------------------------------------------------------------- Sportsbook limits (Player 360 card, editor, Sports → Player limits)
 type SpLimits = { status: 'limited' | 'blocked'; factor?: number; minStakeUsd?: number; maxStakeUsd?: number; maxPayoutUsd?: number; noLive?: boolean; noParlays?: boolean; reason: string; by: string; at: number };
 type SpEffective = { blocked: boolean; limited: boolean; minStakeUsd: number; maxStakeUsd: number; maxPayoutUsd: number; live: boolean; parlays: boolean };
-type SpRules = { open: boolean; maxPayoutUsd: number; minStakeUsd: number; maxStakeUsd: number; stakesSet: boolean; casinoMin: number; casinoMax: number; offerBoost: number; offerSecs: number; offerMaxStakeUsd: number; offerLongAt: number; offerBoostLong: number; offerMaxStakeLongUsd: number; offerNoBoostOver: number; offerDailyMax: number };
+type SpRules = { ticker: { bigUsd: number; newUsd: number; steamPlayers: number; steamUsd: number; exposureUsd: number; sharpBets: number; sharpRoi: number }; open: boolean; maxPayoutUsd: number; minStakeUsd: number; maxStakeUsd: number; stakesSet: boolean; casinoMin: number; casinoMax: number; offerBoost: number; offerSecs: number; offerMaxStakeUsd: number; offerLongAt: number; offerBoostLong: number; offerMaxStakeLongUsd: number; offerNoBoostOver: number; offerDailyMax: number };
 const usd0 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 /** one line saying what a limit profile does, e.g. "10% of normal stakes · largest $100 · no live" */
 function spLimitLine(l: SpLimits | undefined) {
@@ -1058,29 +1059,8 @@ async function sportsPerfPage() {
   type Row = { key: string; name: string; bets: number; handle: number; paid: number; ggr: number; hold: number; open: number; liability: number };
   type Bet = { id: string; player: string; playerId: string; at: number; status: string; legs: number; title: string; match: string; stake: number; paid: number; toWin: number; dec: number };
   type S = { totals: Record<string, number>; bySport: Row[]; byLeague: Row[]; byMarket: Row[]; games: Row[]; biggestWins: Bet[]; openBets: Bet[]; latest: Bet[] };
-  const [r, rules] = await Promise.all([call<S>('sportsStats', { days: spDays, tests: spTests }), call<SpRules>('sportsRules')]);
+  const r = await call<S>('sportsStats', { days: spDays, tests: spTests });
   const t = r.totals;
-  const canSet = can('settings:write');
-  const betting = `<div class="card"><div class="card-h"><h2>Betting</h2><span class="muted small">Takes effect at once, no deploy</span></div>
-      ${secRowSp('Who can bet', rules.open ? 'Everyone signed in, with their real balance.' : 'Test accounts only. Everyone else can browse and is told betting opens soon.', canSet ? `<button class="btn ${rules.open ? 'ghost' : 'gold'} sm" data-sp-open>${rules.open ? 'Close to test accounts only' : 'Open to everyone'}</button>` : '')}
-      ${secRowSp('Most one bet can pay', `$${rules.maxPayoutUsd.toLocaleString('en-US')} in winnings and stake together. A bet that could pay more is refused with the stake that fits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="100" step="100" value="${rules.maxPayoutUsd}" data-sp-max aria-label="Most one bet can pay, USD" style="width:130px"><button class="btn ghost sm" data-sp-maxsave>Save</button></span>` : '')}
-      ${secRowSp('Stake per bet', `${usd0(rules.minStakeUsd)} to ${usd0(rules.maxStakeUsd)} for every player${rules.stakesSet ? '' : ', the same as the casino’s per-bet limits until you set it here'}. Limited players get less: see Player limits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="0.01" step="0.01" value="${rules.minStakeUsd}" data-sp-minst aria-label="Smallest stake, USD" style="width:90px"><span class="muted">to</span><input type="number" min="1" step="1" value="${rules.maxStakeUsd}" data-sp-maxst aria-label="Largest stake, USD" style="width:110px"><button class="btn ghost sm" data-sp-stsave>Save</button></span>` : '')}</div>`;
-  // Bet Stacks boosts: what each boost adds, the stake caps, and the limits that keep the cost in check
-  const pct = (x: number) => Math.round(x * 1000) / 10;
-  const fld = (name: string, label: string, val: number, unit: string, hint: string, step = '1') => `<label class="bsb-f"><span>${label}</span><span class="bsb-in"><input name="${name}" type="number" min="0" step="${step}" value="${val}" ${canSet ? '' : 'disabled'}><small>${unit}</small></span><em>${hint}</em></label>`;
-  const stacksCard = `<div class="card"><div class="card-h"><h2>Bet Stacks boosts</h2><span class="muted small">Takes effect at once, no deploy</span></div>
-      <p class="muted small">Each pick in a stack is offered at a boosted price for a few seconds. A boost adds to the winnings part of the price (+15%: 2.00 becomes 2.15), so on boosted picks the edge is the player’s. These rules keep that cost small and predictable.</p>
-      <form class="bsb" data-bsb>
-        ${fld('offerBoost', 'Boost', pct(rules.offerBoost), '%', 'Added to the winnings on most picks')}
-        ${fld('offerMaxStakeUsd', 'Most staked on a boosted pick', rules.offerMaxStakeUsd, '$', 'Stake chips stop here')}
-        ${fld('offerLongAt', 'Long shots start over', rules.offerLongAt, 'odds', 'Decimal odds (3.00 = +200)', '0.05')}
-        ${fld('offerBoostLong', 'Long shot boost', pct(rules.offerBoostLong), '%', 'Smaller: long shots cost the most')}
-        ${fld('offerMaxStakeLongUsd', 'Most staked on a boosted long shot', rules.offerMaxStakeLongUsd, '$', '')}
-        ${fld('offerNoBoostOver', 'No boost over', rules.offerNoBoostOver, 'odds', 'Decimal odds (10.00 = +900): shown at the normal price', '0.5')}
-        ${fld('offerSecs', 'Time to take a boost', rules.offerSecs, 'seconds', '')}
-        ${fld('offerDailyMax', 'Boosted bets a player can place a day', rules.offerDailyMax, 'bets', '0 = no limit. After that, picks show at the normal price')}
-        ${canSet ? '<div class="bsb-go"><button class="btn gold sm" type="submit">Save boost rules</button></div>' : ''}
-      </form></div>`;
   const d = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const sg = (n: number) => `<b class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n < 0 ? '−' : ''}${d(Math.abs(n))}</b>`;
   const rows = (xs: Row[], what: string) => xs.length
@@ -1106,8 +1086,6 @@ async function sportsPerfPage() {
       <div class="kpi"><span>Cash outs</span><b>${num(t.cashouts!)}</b><span class="delta muted">${d(t.cashoutPaid!)} paid</span></div>
       <div class="kpi"><span>Parlays · live</span><b>${t.parlayShare}% · ${t.liveShare}%</b><span class="delta muted">share of bets</span></div>
     </section>
-    ${betting}
-    ${stacksCard}
     <div class="card"><div class="card-h"><h2>Biggest games</h2><span class="muted small">By handle and open liability</span></div>${rows(r.games, 'Game')}</div>
     <section class="cols2">
       <div class="card"><div class="card-h"><h2>By sport</h2></div>${rows(r.bySport, 'Sport')}</div>
@@ -1118,12 +1096,189 @@ async function sportsPerfPage() {
     <div class="card"><div class="card-h"><h2>Biggest wins</h2><span class="muted small">Winnings, cash outs included</span></div>${bets(r.biggestWins)}</div>
     <div class="card"><div class="card-h"><h2>Latest bets</h2></div>${bets(r.latest)}</div>`);
   $$('[data-spd]').forEach((b) => b.addEventListener('click', () => ((spDays = Number(b.dataset.spd)), void sportsPerfPage())));
+  document.querySelector<HTMLInputElement>('[data-spt]')?.addEventListener('change', (e) => ((spTests = (e.target as HTMLInputElement).checked), void sportsPerfPage()));
+}
+
+// ---------------------------------------------------------------- Sports → Bet ticker
+/** live sports bets for traders: every bet as it lands, flags (big, new account, sharp, steam, beat the move), alerts and liability */
+type TkFlag = { code: string; text: string; level: 'info' | 'watch' | 'alert' };
+type TkLeg = { fid: string; match: string; label: string; market: string; sport: string; dec: number; live: boolean };
+type TkBet = { seq: number; id: string; at: number; playerId: string; player: string; stakeUsd: number; liabUsd: number; dec: number; legs: TkLeg[]; status: string; paidUsd?: number; flags: TkFlag[] };
+type TkView = {
+  seq: number; bets: TkBet[]; more: number;
+  rate: { betsPerMin: number; usdPerMin: number; perMin: { n: number; usd: number }[] };
+  open: { bets: number; liability: number; stake: number };
+  games: { fid: string; match: string; sport: string; start: number; liab: number; stake: number; bets: number; over: boolean }[];
+  picks: { key: string; match: string; label: string; market: string; singles: number; parlays: number; stake: number; bets: number }[];
+  alerts: { key: string; at: number; count: number; level: 'info' | 'watch' | 'alert'; code: string; title: string; detail: string; playerId?: string; fid?: string }[];
+  rules: { exposureUsd: number };
+};
+let tkTimer: ReturnType<typeof setInterval> | undefined;
+const tk = { minUsd: 0, flagged: false, sport: '', player: '', paused: false };
+const TK_SPORTS: [string, string][] = [['', 'All sports'], ['football', 'Football'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['hockey', 'Ice hockey'], ['baseball', 'Baseball'], ['mma', 'MMA'], ['tennis', 'Tennis'], ['cricket', 'Cricket'], ['esports', 'Esports']];
+async function sportsTickerPage() {
+  title('Bet ticker');
+  if (tkTimer) clearInterval(tkTimer);
+  const m$ = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+  const c$ = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const ago = (t: number) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`; };
+  const RES: Record<string, string> = { won: 'Won', lost: 'Lost', push: 'Push', cashout: 'Cashed out', void: 'Void' };
+  const flagPills = (fs: TkFlag[]) => fs.map((f) => `<span class="tk-f k-${f.level}" title="${esc(f.text)}">${esc(f.text)}</span>`).join('');
+  const betRow = (b: TkBet) => {
+    const one = b.legs.length === 1 ? b.legs[0]! : null;
+    const what = one ? `<b>${esc(one.label)}</b><span class="muted small">${esc(one.market)} · ${esc(one.match)}</span>` : `<b>${b.legs.length}-leg parlay</b><span class="muted small" title="${esc(b.legs.map((l) => `${l.label} (${l.match})`).join('\n'))}">${esc(b.legs.slice(0, 3).map((l) => l.label).join(', '))}${b.legs.length > 3 ? '…' : ''}</span>`;
+    const res = b.status !== 'open' ? `<span class="tk-res r-${esc(b.status)}">${RES[b.status] ?? esc(b.status)}${b.paidUsd ? ` ${c$(b.paidUsd)}` : ''}</span>` : '';
+    const lvl = b.flags.some((f) => f.level === 'alert') ? ' lvl-alert' : b.flags.some((f) => f.level === 'watch') ? ' lvl-watch' : '';
+    return `<tr class="tk-row${lvl}${b.status !== 'open' ? ' done' : ''}" data-seq="${b.seq}"><td class="num muted" data-at="${b.at}">${ago(b.at)}</td>
+      <td><a href="#/players/${encodeURIComponent(b.playerId)}">${esc(b.player)}</a></td><td class="tk-what">${what}${b.legs.some((l) => l.live) ? '<span class="tk-live">Live</span>' : ''}</td>
+      <td class="num">${b.dec.toFixed(2)}</td><td class="num"><b>${c$(b.stakeUsd)}</b></td><td class="num">${c$(b.liabUsd)}</td><td><div class="tk-flags">${res}${flagPills(b.flags.filter((f) => f.code !== 'live'))}</div></td></tr>`;
+  };
+  const kpis = (v: TkView) => {
+    const mx = Math.max(1, ...v.rate.perMin.map((x) => x.n));
+    const spark = `<span class="tk-spark" aria-hidden="true">${v.rate.perMin.map((x) => `<i style="height:${Math.round((x.n / mx) * 100)}%"></i>`).join('')}</span>`;
+    const hot = v.alerts.filter((a) => a.level !== 'info' && Date.now() - a.at < 3600_000);
+    return `<div class="kpi"><span>Bets a minute</span><b>${v.rate.betsPerMin.toLocaleString('en-US', { maximumFractionDigits: 1 })}</b>${spark}</div>
+      <div class="kpi"><span>Staked a minute</span><b>${m$(v.rate.usdPerMin)}</b><span class="delta muted">average of the last 5 minutes</span></div>
+      <div class="kpi"><span>Open liability</span><b>${m$(v.open.liability)}</b><span class="delta muted">${num(v.open.bets)} open bets · ${m$(v.open.stake)} staked</span></div>
+      <div class="kpi"><span>Alerts in the last hour</span><b class="${hot.some((a) => a.level === 'alert') ? 'neg' : ''}">${num(hot.length)}</b><span class="delta muted">${num(hot.filter((a) => a.level === 'alert').length)} need a look</span></div>`;
+  };
+  const side = (v: TkView) => {
+    const al = v.alerts.length ? v.alerts.slice(0, 15).map((a) => `<li class="tk-al k-${a.level}"><i></i><div><b>${esc(a.title)}</b>${a.count > 1 ? ` <span class="muted small">×${num(a.count)}</span>` : ''}<p class="muted small">${esc(a.detail)}</p></div><span class="muted small">${ago(a.at)}</span>${a.playerId ? `<a class="tk-go" href="#/players/${encodeURIComponent(a.playerId)}">Player</a>` : ''}</li>`).join('') : '<li class="empty small">Nothing unusual yet.</li>';
+    const top = Math.max(1, ...v.games.map((g) => g.liab));
+    const games = v.games.length ? v.games.map((g) => `<li class="${g.over ? 'over' : ''}"><div class="tk-g"><b>${esc(g.match)}</b><span class="muted small">${num(g.bets)} open bets</span></div><span class="num"><b>${m$(g.liab)}</b></span><span class="tk-bar"><i style="width:${Math.round((g.liab / top) * 100)}%"></i></span></li>`).join('') : '<li class="empty small">No open bets.</li>';
+    const picks = v.picks.length ? `<table class="tbl tk-picks"><thead><tr><th>Pick</th><th class="num">Singles</th><th class="num">In parlays</th></tr></thead><tbody>${v.picks.map((p) => `<tr><td><b>${esc(p.label)}</b><span class="muted small">${esc(p.market)} · ${esc(p.match)}</span></td><td class="num">${m$(p.singles)}</td><td class="num muted">${m$(p.parlays)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty small">No open bets.</div>';
+    return `<div class="card"><div class="card-h"><h2>Alerts</h2><span class="muted small">Newest first</span></div><ul class="tk-alerts">${al}</ul></div>
+      <div class="card"><div class="card-h"><h2>Liability by game</h2><span class="muted small">If the worst result lands · alert from ${m$(v.rules.exposureUsd)}</span></div><ul class="tk-games">${games}</ul></div>
+      <div class="card"><div class="card-h"><h2>Exposure by pick</h2><span class="muted small">What the book pays if it wins</span></div>${picks}</div>`;
+  };
+  page(`
+    <div class="page-h"><p class="muted">Every sports bet as it lands, with anything a trader should know: big bets, new accounts, players at their limit, sharps (winning records, or beating the market move), steam on one side and games where liability is building. Thresholds are in <a href="#/sportsrules">Settings</a>.</p></div>
+    <section class="kpis four" data-tk-kpis><div class="kpi"><span>Loading…</span><b>—</b></div></section>
+    <div class="toolbar tk-bar-t">
+      <div class="seg">${[[0, 'All'], [100, '$100+'], [500, '$500+'], [1000, '$1,000+']].map(([k, l]) => `<button type="button" data-tk-min="${k}" class="${k === tk.minUsd ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label class="chk"><input type="checkbox" data-tk-flag ${tk.flagged ? 'checked' : ''}> Flagged only</label>
+      <select data-tk-sport>${TK_SPORTS.map(([k, l]) => `<option value="${k}" ${k === tk.sport ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <input type="search" placeholder="Player" data-tk-player value="${esc(tk.player)}" class="tk-search">
+      <span class="tk-sp"></span>
+      <span class="tk-state muted small" data-tk-state></span>
+      <button type="button" class="btn ghost sm" data-tk-pause>${tk.paused ? 'Resume' : 'Pause'}</button>
+    </div>
+    <div class="tk-grid">
+      <div class="card tk-main"><div class="card-h"><h2>Live bets</h2><span class="muted small" data-tk-more></span></div>
+        <table class="tbl tk-tbl"><thead><tr><th>When</th><th>Player</th><th>Bet</th><th class="num">Price</th><th class="num">Stake</th><th class="num">To win</th><th>Flags</th></tr></thead><tbody data-tk-rows><tr><td colspan="7" class="empty small">Waiting for bets…</td></tr></tbody></table></div>
+      <div class="tk-side" data-tk-side></div>
+    </div>`);
+  const rowsEl = $('[data-tk-rows]');
+  let since = 0, busy = false, first = true;
+  const MAX = 150;
+  const reset = () => ((since = 0), (first = true), (rowsEl.innerHTML = '<tr><td colspan="7" class="empty small">Waiting for bets…</td></tr>'), void tick());
+  const tick = async () => {
+    if (!rowsEl.isConnected) return void (clearInterval(tkTimer), (tkTimer = undefined));
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const v = await call<TkView>('sportsTicker', { since: tk.paused ? Number.MAX_SAFE_INTEGER : since, limit: first ? 80 : 120, minUsd: tk.minUsd, flagged: tk.flagged, sport: tk.sport, player: tk.player });
+      if (!rowsEl.isConnected) return;
+      setHtml($('[data-tk-kpis]'), kpis(v));
+      setHtml($('[data-tk-side]'), side(v));
+      if (tk.paused) {
+        $('[data-tk-state]').textContent = 'Paused';
+      } else {
+        const fresh = v.bets.filter((b) => b.seq > since);
+        if (fresh.length) {
+          if (rowsEl.querySelector('.empty')) rowsEl.innerHTML = '';
+          rowsEl.insertAdjacentHTML('afterbegin', fresh.map(betRow).join(''));
+          if (!first) rowsEl.querySelectorAll<HTMLElement>(`tr.tk-row`).forEach((tr, i) => i < fresh.length && tr.classList.add('fresh'));
+          while (rowsEl.children.length > MAX) rowsEl.lastElementChild!.remove();
+        }
+        since = Math.max(since, v.seq);
+        first = false;
+        $('[data-tk-more]').textContent = v.more ? `${num(v.more)} more came in than fit; showing the newest. Filter by stake or flags to see what matters` : 'Newest first · every 2 s';
+        $('[data-tk-state]').innerHTML = '<span class="tk-dot"></span> Live';
+      }
+      rowsEl.querySelectorAll<HTMLElement>('[data-at]').forEach((td) => (td.textContent = ago(Number(td.dataset.at))));
+    } catch (e) {
+      $('[data-tk-state]').textContent = `Couldn't update: ${errMsg(e)}`;
+    } finally {
+      busy = false;
+    }
+  };
+  $$('[data-tk-min]').forEach((b) => b.addEventListener('click', () => { tk.minUsd = Number(b.dataset.tkMin); $$('[data-tk-min]').forEach((x) => x.classList.toggle('on', x === b)); reset(); }));
+  document.querySelector<HTMLInputElement>('[data-tk-flag]')!.addEventListener('change', (e) => { tk.flagged = (e.target as HTMLInputElement).checked; reset(); });
+  document.querySelector<HTMLSelectElement>('[data-tk-sport]')!.addEventListener('change', (e) => { tk.sport = (e.target as HTMLSelectElement).value; reset(); });
+  let qT: ReturnType<typeof setTimeout> | undefined;
+  document.querySelector<HTMLInputElement>('[data-tk-player]')!.addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { tk.player = (e.target as HTMLInputElement).value.trim(); reset(); }, 300); });
+  document.querySelector('[data-tk-pause]')!.addEventListener('click', (e) => {
+    tk.paused = !tk.paused;
+    (e.currentTarget as HTMLElement).textContent = tk.paused ? 'Resume' : 'Pause';
+    if (!tk.paused) reset();
+    else void tick();
+  });
+  void tick();
+  tkTimer = setInterval(() => void tick(), 2000);
+}
+
+// ---------------------------------------------------------------- Sports → Settings
+/** the sportsbook's rules: who can bet, stake and payout limits, and the Bet Stacks boost rules */
+async function sportsRulesPage() {
+  title('Sports settings');
+  const rules = await call<SpRules>('sportsRules');
+  const canSet = can('settings:write');
+  const betting = `<div class="card"><div class="card-h"><h2>Betting</h2><span class="muted small">Takes effect at once, no deploy</span></div>
+      ${secRowSp('Who can bet', rules.open ? 'Everyone signed in, with their real balance.' : 'Test accounts only. Everyone else can browse and is told betting opens soon.', canSet ? `<button class="btn ${rules.open ? 'ghost' : 'gold'} sm" data-sp-open>${rules.open ? 'Close to test accounts only' : 'Open to everyone'}</button>` : '')}
+      ${secRowSp('Most one bet can pay', `$${rules.maxPayoutUsd.toLocaleString('en-US')} in winnings and stake together. A bet that could pay more is refused with the stake that fits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="100" step="100" value="${rules.maxPayoutUsd}" data-sp-max aria-label="Most one bet can pay, USD" style="width:130px"><button class="btn ghost sm" data-sp-maxsave>Save</button></span>` : '')}
+      ${secRowSp('Stake per bet', `${usd0(rules.minStakeUsd)} to ${usd0(rules.maxStakeUsd)} for every player${rules.stakesSet ? '' : ', the same as the casino’s per-bet limits until you set it here'}. Limited players get less: see Player limits.`, canSet ? `<span style="display:flex;gap:8px;align-items:center;flex:none"><input type="number" min="0.01" step="0.01" value="${rules.minStakeUsd}" data-sp-minst aria-label="Smallest stake, USD" style="width:90px"><span class="muted">to</span><input type="number" min="1" step="1" value="${rules.maxStakeUsd}" data-sp-maxst aria-label="Largest stake, USD" style="width:110px"><button class="btn ghost sm" data-sp-stsave>Save</button></span>` : '')}</div>`;
+  // Bet Stacks boosts: what each boost adds, the stake caps, and the limits that keep the cost in check
+  const pct = (x: number) => Math.round(x * 1000) / 10;
+  const fld = (name: string, label: string, val: number, unit: string, hint: string, step = '1') => `<label class="bsb-f"><span>${label}</span><span class="bsb-in"><input name="${name}" type="number" min="0" step="${step}" value="${val}" ${canSet ? '' : 'disabled'}><small>${unit}</small></span><em>${hint}</em></label>`;
+  const stacksCard = `<div class="card"><div class="card-h"><h2>Bet Stacks boosts</h2><span class="muted small">Takes effect at once, no deploy</span></div>
+      <p class="muted small">Each pick in a stack is offered at a boosted price for a few seconds. A boost adds to the winnings part of the price (+15%: 2.00 becomes 2.15), so on boosted picks the edge is the player’s. These rules keep that cost small and predictable.</p>
+      <form class="bsb" data-bsb>
+        ${fld('offerBoost', 'Boost', pct(rules.offerBoost), '%', 'Added to the winnings on most picks')}
+        ${fld('offerMaxStakeUsd', 'Most staked on a boosted pick', rules.offerMaxStakeUsd, '$', 'Stake chips stop here')}
+        ${fld('offerLongAt', 'Long shots start over', rules.offerLongAt, 'odds', 'Decimal odds (3.00 = +200)', '0.05')}
+        ${fld('offerBoostLong', 'Long shot boost', pct(rules.offerBoostLong), '%', 'Smaller: long shots cost the most')}
+        ${fld('offerMaxStakeLongUsd', 'Most staked on a boosted long shot', rules.offerMaxStakeLongUsd, '$', '')}
+        ${fld('offerNoBoostOver', 'No boost over', rules.offerNoBoostOver, 'odds', 'Decimal odds (10.00 = +900): shown at the normal price', '0.5')}
+        ${fld('offerSecs', 'Time to take a boost', rules.offerSecs, 'seconds', '')}
+        ${fld('offerDailyMax', 'Boosted bets a player can place a day', rules.offerDailyMax, 'bets', '0 = no limit. After that, picks show at the normal price')}
+        ${canSet ? '<div class="bsb-go"><button class="btn gold sm" type="submit">Save boost rules</button></div>' : ''}
+      </form></div>`;
+  const tr = rules.ticker;
+  const tickerCard = `<div class="card"><div class="card-h"><h2>Bet ticker alerts</h2><span class="muted small">When the <a href="#/sportsticker">Bet ticker</a> flags a bet, a player, a pick or a game</span></div>
+      <form class="bsb" data-tka>
+        ${fld('bigUsd', 'Big bet from', tr.bigUsd, '$', 'Five times this is an alert')}
+        ${fld('newUsd', 'New account bet from', tr.newUsd, '$', 'Accounts under 48 hours old')}
+        ${fld('steamPlayers', 'Steam: players on one pick', tr.steamPlayers, 'players', 'Within 10 minutes')}
+        ${fld('steamUsd', 'Steam: money on one pick', tr.steamUsd, '$', 'Within 10 minutes')}
+        ${fld('exposureUsd', 'Game liability alert from', tr.exposureUsd, '$', 'What the book pays if the worst result lands')}
+        ${fld('sharpBets', 'Sharp: settled bets at least', tr.sharpBets, 'bets', '')}
+        ${fld('sharpRoi', 'Sharp: return over stake', pct(tr.sharpRoi), '%', 'Over those bets. Players who beat the market move 6 times in 10 are called sharp too', '0.5')}
+        ${canSet ? '<div class="bsb-go"><button class="btn gold sm" type="submit">Save alert rules</button></div>' : ''}
+      </form></div>`;
+  page(`
+    <div class="page-h"><p class="muted">The sportsbook’s rules. Changes take effect at once, for the next bet. Limits for one player are in <a href="#/sportslimits">Player limits</a>.</p></div>
+    ${betting}
+    ${tickerCard}
+    ${stacksCard}`);
   document.querySelector('[data-sp-open]')?.addEventListener('click', async () => {
     if (rules.open && !confirm('Close Sports betting to test accounts only? Open bets stay and settle as normal.')) return;
     if (!rules.open && !confirm('Open Sports betting to every player, with their real balance?')) return;
     await call('setSportsRules', { patch: { open: !rules.open } });
     toast(rules.open ? 'Sports betting is now for test accounts only' : 'Sports betting is open to everyone', 'ok');
-    void sportsPerfPage();
+    void sportsRulesPage();
+  });
+  document.querySelector<HTMLFormElement>('[data-tka]')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    const g = (k: string) => Number(f.get(k));
+    try {
+      await call('setSportsRules', { patch: { ticker: { bigUsd: g('bigUsd'), newUsd: g('newUsd'), steamPlayers: g('steamPlayers'), steamUsd: g('steamUsd'), exposureUsd: g('exposureUsd'), sharpBets: g('sharpBets'), sharpRoi: g('sharpRoi') / 100 } } });
+      toast('Alert rules saved', 'ok');
+      void sportsRulesPage();
+    } catch (er) {
+      toast(errMsg(er), 'err');
+    }
   });
   document.querySelector<HTMLFormElement>('[data-bsb]')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1134,7 +1289,7 @@ async function sportsPerfPage() {
     try {
       await call('setSportsRules', { patch });
       toast('Boost rules saved', 'ok');
-      void sportsPerfPage();
+      void sportsRulesPage();
     } catch (er) {
       toast(errMsg(er), 'err');
     }
@@ -1144,7 +1299,7 @@ async function sportsPerfPage() {
     try {
       await call('setSportsRules', { patch: { minStakeUsd: mn, maxStakeUsd: mx } });
       toast('Saved', 'ok');
-      void sportsPerfPage();
+      void sportsRulesPage();
     } catch (er) {
       toast(errMsg(er), 'err');
     }
@@ -1154,12 +1309,11 @@ async function sportsPerfPage() {
     try {
       await call('setSportsRules', { patch: { maxPayoutUsd: v } });
       toast('Saved', 'ok');
-      void sportsPerfPage();
+      void sportsRulesPage();
     } catch (er) {
       toast(errMsg(er), 'err');
     }
   });
-  document.querySelector<HTMLInputElement>('[data-spt]')?.addEventListener('change', (e) => ((spTests = (e.target as HTMLInputElement).checked), void sportsPerfPage()));
 }
 
 // ---------------------------------------------------------------- Sports → Odds feed
@@ -2770,6 +2924,8 @@ async function route() {
     else if (page === 'raf') await rafPage();
     else if (page === 'sportsperf') await sportsPerfPage();
     else if (page === 'sportslimits') await sportsLimitsPage();
+    else if (page === 'sportsrules') await sportsRulesPage();
+    else if (page === 'sportsticker') await sportsTickerPage();
     else if (page === 'sportswait') await sportsWaitPage();
     else if (page === 'sportsfeed') await sportsFeedPage();
     else if (page === 'visitors') await visitorsPage();

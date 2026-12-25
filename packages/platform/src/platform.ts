@@ -5,6 +5,7 @@ import { CHANNELS, channelName, channelOf } from './channels.js';
 import { rowAt, type BookSource } from './books.js';
 import { pathBucket, plinkoPath, plinkoRtp, plinkoTable, plinkoValid } from './plinko.js';
 import { DEFAULT_ORIGINAL_RTP, rtpAdjustable, rtpFromTags, rtpTag, validOriginalRtp } from './originalRtp.js';
+import { SportsTicker, TICKER_DEFAULTS, type TickBet, type TickerRules } from './sportsTicker.js';
 import type { PlinkoRisk } from './plinko.js';
 import { wheelInt, wheelRtp, wheelSegment, wheelTable, wheelValid } from './wheel.js';
 import { CRAPS_RTP, crapsChange, crapsDice, crapsRoll, crapsTableFromTag, crapsTableTag, crapsTotal, type CrapsTable } from './craps.js';
@@ -3146,11 +3147,13 @@ export class Platform {
       offerNoBoostOver: s.offerNoBoostOver ?? 10,
       /** boosted bets one player can place a day (0: no limit) */
       offerDailyMax: s.offerDailyMax ?? 20,
+      /** Bet ticker alerts: when a bet, a player, a pick or a game is flagged */
+      ticker: { ...TICKER_DEFAULTS, ...(s.ticker ?? {}) } as TickerRules,
       casinoMin,
       casinoMax,
     };
   }
-  async setSportsRules(patch: { open?: unknown; maxPayoutUsd?: unknown; minStakeUsd?: unknown; maxStakeUsd?: unknown; offerBoost?: unknown; offerSecs?: unknown; offerMaxStakeUsd?: unknown; offerLongAt?: unknown; offerBoostLong?: unknown; offerMaxStakeLongUsd?: unknown; offerNoBoostOver?: unknown; offerDailyMax?: unknown }, actor: string) {
+  async setSportsRules(patch: { ticker?: unknown; open?: unknown; maxPayoutUsd?: unknown; minStakeUsd?: unknown; maxStakeUsd?: unknown; offerBoost?: unknown; offerSecs?: unknown; offerMaxStakeUsd?: unknown; offerLongAt?: unknown; offerBoostLong?: unknown; offerMaxStakeLongUsd?: unknown; offerNoBoostOver?: unknown; offerDailyMax?: unknown }, actor: string) {
     const cur = await this.settings();
     const next = { ...(cur.sports ?? {}) };
     // Bet Stacks boosts: each checked against a sensible range
@@ -3168,6 +3171,25 @@ export class Platform {
     num('offerLongAt', 1.2, 50, 'Long shots start at (decimal odds)');
     num('offerNoBoostOver', 1.5, 1000, 'No boost over (decimal odds)');
     num('offerDailyMax', 0, 1000, 'Boosted bets a player can place a day', 1);
+    // Bet ticker alerts
+    if (patch.ticker !== undefined && patch.ticker !== null && typeof patch.ticker === 'object') {
+      const t = patch.ticker as Record<string, unknown>, cur = { ...TICKER_DEFAULTS, ...(next.ticker ?? {}) };
+      const tn = (k: keyof TickerRules, lo: number, hi: number, label: string, round = 1) => {
+        if (t[k] === undefined) return;
+        const v = Number(t[k]);
+        if (!Number.isFinite(v) || v < lo || v > hi) throw new PlatformError('BAD_REQUEST', `${label}: ${lo} to ${hi}`);
+        cur[k] = Math.round(v * round) / round;
+      };
+      tn('bigUsd', 10, 10_000_000, 'Big bet from ($)');
+      tn('newUsd', 1, 10_000_000, 'New account bet from ($)');
+      tn('steamPlayers', 2, 1000, 'Steam: players on one pick');
+      tn('steamUsd', 10, 100_000_000, 'Steam: money on one pick ($)');
+      tn('exposureUsd', 100, 100_000_000, 'Game liability alert from ($)');
+      tn('sharpBets', 5, 10_000, 'Sharp: settled bets at least');
+      tn('sharpRoi', 0.01, 1, 'Sharp: return over stake (0.08 = +8%)', 1000);
+      next.ticker = cur;
+      this.ticker.rules = cur;
+    }
     if (patch.open !== undefined) next.open = !!patch.open;
     if (patch.maxPayoutUsd !== undefined) {
       const v = Number(patch.maxPayoutUsd);
@@ -3454,6 +3476,89 @@ export class Platform {
     await this.audit(actor, next ? (next.status === 'blocked' ? 'player.sportsBlocked' : 'player.sportsLimited') : 'player.sportsLimitsCleared', id, next ? det : {});
     return { sportsLimits: next ?? null };
   }
+  // ---------------------------------------------------------------- the bet ticker (Sports → Bet ticker)
+  /** live sports bets for traders: kept in memory as bets land and settle (see sportsTicker.ts) */
+  readonly ticker = new SportsTicker(() => this.now());
+  private tickerReady?: Promise<void>;
+  private tickerLastCheck = 0;
+  private static decOf(american: number) {
+    return american > 0 ? 1 + american / 100 : 1 + 100 / -american;
+  }
+  private tickRow(b: SportsBet, fx: Record<string, number>, player: string): Omit<TickBet, 'seq' | 'flags'> {
+    const u = (v: number) => Math.round(((v * (fx[b.currency] ?? 1)) / MICRO) * 100) / 100;
+    const stakeUsd = u(b.stake);
+    return {
+      id: b.id, at: b.createdAt, playerId: b.playerId, player, stakeUsd, liabUsd: Math.round(stakeUsd * (b.dec - 1) * 100) / 100, dec: b.dec, status: b.status,
+      ...(b.status !== 'open' ? { paidUsd: u(b.paid) } : {}),
+      legs: b.legs.map((l) => ({ fid: l.fid, mid: l.mid, side: l.side, match: l.match, label: l.label, market: l.market, sport: l.sport, start: l.start, dec: Math.round(Platform.decOf(l.price) * 100) / 100, live: l.start > 0 && l.start <= b.createdAt })),
+    };
+  }
+  /** start-up: the rules, every open bet's liability, and the latest bets back on the ticker */
+  private ensureTicker() {
+    return (this.tickerReady ??= (async () => {
+      const st = await this.settings();
+      this.ticker.rules = { ...TICKER_DEFAULTS, ...(st.sports?.ticker ?? {}) };
+      const names = new Map<string, string>();
+      const nameOf = async (id: string) => {
+        if (!names.has(id)) { const p = await this.store.get('players', id); names.set(id, p?.name ?? p?.externalId ?? id); }
+        return names.get(id)!;
+      };
+      const open = (await this.store.list('sportsBets', { where: { status: 'open' } as Partial<SportsBet>, limit: 20_000, desc: false }).catch(() => [])) as SportsBet[];
+      const recent = ((await this.store.list('sportsBets', { limit: 300, desc: true }).catch(() => [])) as SportsBet[]).reverse();
+      const onTicker = new Set(recent.map((b) => b.id));
+      for (const b of open) if (!onTicker.has(b.id)) this.ticker.restore(this.tickRow(b, st.fxToUsd, await nameOf(b.playerId)), false);
+      for (const b of recent) this.ticker.restore(this.tickRow(b, st.fxToUsd, await nameOf(b.playerId)), true);
+    })().catch(() => undefined));
+  }
+  /** a bet that just landed goes on the ticker; never allowed to fail the bet */
+  private async tickerAdd(b: SportsBet, p: Player, maxStakeUsd: number) {
+    try {
+      await this.ensureTicker();
+      const fx = (await this.settings()).fxToUsd;
+      if (!this.ticker.knows(p.id)) {
+        const past = (await this.store.list('sportsBets', { where: { playerId: p.id } as Partial<SportsBet>, limit: 2000 }).catch(() => [])) as SportsBet[];
+        const u = (x: SportsBet, v: number) => (v * (fx[x.currency] ?? 1)) / MICRO;
+        const prior = past.filter((x) => x.id !== b.id);
+        const done = prior.filter((x) => x.status !== 'open' && x.status !== 'void' && x.status !== 'push');
+        this.ticker.seedPlayer(p.id, { bets: prior.length, stakeSum: prior.reduce((a, x) => a + u(x, x.stake), 0), settled: done.length, settledStake: done.reduce((a, x) => a + u(x, x.stake), 0), returned: done.reduce((a, x) => a + u(x, x.paid), 0) });
+      }
+      this.ticker.add(this.tickRow(b, fx, p.name ?? p.externalId), { player: p.name ?? p.externalId, accountAgeMs: this.now() - (p.createdAt ?? this.now()), maxStakeUsd });
+    } catch {
+      /* the ticker is for traders; a bet never waits on it */
+    }
+  }
+  private async tickerSettle(b: SportsBet, status: SportsBet['status'], pay: Micros) {
+    try {
+      if (!this.tickerReady) return;
+      const fx = (await this.settings()).fxToUsd;
+      this.ticker.settle(b.id, status, Math.round(((pay * (fx[b.currency] ?? 1)) / MICRO) * 100) / 100);
+    } catch {
+      /* as above */
+    }
+  }
+  /**
+   * Back office, Sports → Bet ticker: new bets since `since` and the overview. Every 15 seconds it also checks a few
+   * open singles over 15 minutes old against today's price: a player who took a better price than the market now
+   * shows has beaten the move (the strongest sign of a sharp).
+   */
+  async sportsTicker(q: { since?: number; limit?: number; minUsd?: number; flagged?: boolean; sport?: string; player?: string } = {}) {
+    await this.ensureTicker();
+    if (this.now() - this.tickerLastCheck > 15_000) {
+      this.tickerLastCheck = this.now();
+      for (const t of this.ticker.toPriceCheck(3 * 3600_000, 60)) {
+        if (this.now() - t.at < 15 * 60_000) continue;
+        this.ticker.markChecked(t.id);
+        if (t.legs.length !== 1) continue;
+        const l = t.legs[0]!;
+        const o = this.sportsOutcome(l.fid, l.mid, l.side)?.o;
+        if (!o) continue;
+        const nowDec = Math.round(Platform.decOf(o.price) * 100) / 100;
+        this.ticker.priceCheck(t.id, nowDec <= l.dec * 0.95, `Beat the move: took ${l.dec.toFixed(2)}, now ${nowDec.toFixed(2)}`);
+      }
+    }
+    return this.ticker.view(q);
+  }
+
   /** back office, Sports → Player limits: everyone limited or blocked, with what they've bet */
   async sportsLimitedPlayers() {
     const st = await this.settings();
@@ -3624,6 +3729,7 @@ export class Platform {
       const bet: SportsBet = { id: 'sb_' + randomHex(10), operatorId: op.id, playerId: p.id, roundId: round.id, currency, stake, legs, dec: Math.round(dec * 10_000) / 10_000, boost: boost > 1 ? boost : undefined, ...(Object.keys(sgp).length ? { sgp } : {}), status: 'open', results: {}, paid: 0, createdAt: this.now() };
       await this.store.put('sportsBets', bet);
       await this.audit(`player:${p.id}`, 'sports.bet', bet.id, { stake: stake / MICRO, currency, legs: legs.length, dec: bet.dec });
+      await this.tickerAdd(bet, p, lim.maxStakeUsd);
       return { placed: true as const, bet: this.sportsPublic(bet), balance };
     });
   }
@@ -3644,12 +3750,14 @@ export class Platform {
         await this.tx(winCall, op, p, 'pending', undefined, e instanceof PlatformError ? e.code : String(e));
         await this.store.put('rounds', { ...round, win: pay, payoutX: pay / round.stake, error: 'WIN_PENDING' });
         await this.store.put('sportsBets', { ...b, status, paid: pay, settledAt: this.now() });
+        await this.tickerSettle(b, status, pay);
         return null;
       }
     }
     const closed: Round = { ...round, win: pay, payoutX: Math.round((pay / round.stake) * 10_000) / 10_000, status: 'closed', closedAt: this.now() };
     await this.store.put('rounds', closed);
     await this.store.put('sportsBets', { ...b, status, paid: pay, settledAt: this.now() });
+    await this.tickerSettle(b, status, pay);
     for (const l of this.listeners) l({ type: 'round', round: closed });
     return balance ?? null;
   }

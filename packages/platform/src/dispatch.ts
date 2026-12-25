@@ -338,6 +338,7 @@ const admin: Record<string, Handler & { perm?: Permission }> = {
   }),
   setPlayerTest: A('players:write', (p, a, c) => p.setPlayerTest(String(a.id ?? ''), !!a.on, c.user!.email)),
   sportsStats: A('read', (p, a) => p.sportsStats({ days: Number(a.days) || undefined, tests: !!a.tests })),
+  sportsTicker: A('read', (p, a) => p.sportsTicker({ since: Number(a.since) || 0, limit: Number(a.limit) || undefined, minUsd: Number(a.minUsd) || 0, flagged: !!a.flagged, sport: a.sport ? String(a.sport) : undefined, player: a.player ? String(a.player).slice(0, 60) : undefined })),
   setSportsTest: A('players:write', (p, a, c) => p.setSportsTest(String(a.id ?? ''), !!a.on, c.user!.email)),
   setSportsLimits: A('players:write', (p, a, c) => p.setSportsLimits(String(a.id ?? ''), (a.limits ?? null) as Record<string, unknown> | null, c.user!.email)),
   sportsLimitedPlayers: A('read', (p) => p.sportsLimitedPlayers()),

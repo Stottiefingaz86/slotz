@@ -1273,7 +1273,7 @@ export interface Settings {
   /** Sports: open to every player (else test accounts only), and the most one bet can pay */
   /** Bet Stacks' casino cards: which originals, how many free bets, each worth (USD), and claims a day per player */
   betStacks?: { games?: string[]; count?: number; freeBetUsd?: number; perDay?: number };
-  sports?: { open?: boolean; maxPayoutUsd?: number; minStakeUsd?: number; maxStakeUsd?: number; limited?: string[]; offerBoost?: number; offerSecs?: number; offerMaxStakeUsd?: number; offerLongAt?: number; offerBoostLong?: number; offerMaxStakeLongUsd?: number; offerNoBoostOver?: number; offerDailyMax?: number };
+  sports?: { ticker?: Partial<import('./sportsTicker.js').TickerRules>; open?: boolean; maxPayoutUsd?: number; minStakeUsd?: number; maxStakeUsd?: number; limited?: string[]; offerBoost?: number; offerSecs?: number; offerMaxStakeUsd?: number; offerLongAt?: number; offerBoostLong?: number; offerMaxStakeLongUsd?: number; offerNoBoostOver?: number; offerDailyMax?: number };
   money?: { adjustApprovalUsd?: number; twoApprovalUsd?: number; minWithdrawUsd?: number; cardFeePct?: number; cryptoFeePct?: number; bonusBudgetMonthUsd?: number };
   /** promotions and VIP figures edited in the back office (see promos.ts); unset parts use the launch defaults */
   promos?: Partial<import('./promos.js').Promos>;
