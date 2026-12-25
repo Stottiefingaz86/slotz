@@ -18,6 +18,7 @@ import { SEG_FIELDS, STAGES, ruleText, type Stage, type SegField, type SegOp, ty
 import { barChart, C, lineChart } from './charts.js';
 import { rtpVerdict } from '../../../packages/platform/src/platform.js';
 import { $, $$, ago, dateTime, download, errMsg, esc, modal, mult, num, onThisSite, pct, shortDay, toast, usd, withBusy } from './ui.js';
+import { iconSvg, ROW_ICON_GROUPS } from './iconset.js';
 import { developersPage, mediaPage, type Ctx } from './devmedia.js';
 import { brandingPage } from './branding.js';
 import { applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -5610,7 +5611,48 @@ type LobbyContent = { homeBanners: CBanner[] | null; casinoBanners: CBanner[] | 
 const ROW_SRC: [string, string][] = [['originals', 'Originals (automatic)'], ['slots', 'Slots (automatic)'], ['scratch', 'Scratch cards (automatic)'], ['trending', 'Trending: most played now'], ['new', 'New releases (last 30 days)'], ['bonus-buy', 'Bonus Buy games'], ['top10', 'Most played now'], ['wagered', 'Most wagered (last 7 days)'], ['ggr', 'Biggest earners: GGR (last 7 days)'], ['packs', 'Booster Packs shop'], ['manual', 'Picked by hand']];
 /** how a carousel looks in the lobby. New looks get added here and in the lobby's casinoRow */
 const ROW_STYLES: [string, string, string][] = [['standard', 'Standard', 'Eight tiles across'], ['top10', 'Top 10', 'Big foil rank numbers beside the first ten'], ['big', 'Big tiles', 'Five larger tiles across']];
-const ROW_ICONS = ['originals', 'slots', 'scratch', 'spark', 'trending', 'fire', 'trophy', 'new', 'buy', 'gift', 'heart', 'races', 'target', 'coin'];
+/** a carousel icon's name in the picker (older carousels may carry a name not in the list: shown as it is) */
+const rowIconLabel = (k: string) => ROW_ICON_GROUPS.flatMap(([, xs]) => xs).find(([v]) => v === k)?.[1] ?? (k === 'spark' ? 'New' : k);
+/** pick a carousel icon from a grid that shows each one, as the lobby draws it */
+function pickRowIcon(cur: string, done: (k: string) => void) {
+  const { panel, close } = modal(`<span class="kicker">Carousel icon</span><h3>Pick an icon</h3>
+    <div class="ip">${ROW_ICON_GROUPS.map(([g, xs]) => `<p class="ip-g">${esc(g)}</p><div class="ip-grid">${xs.map(([k, l]) => `<button type="button" class="ip-i${k === cur ? ' on' : ''}" data-ip="${esc(k)}" title="${esc(l)}">${iconSvg(k, 'ip-ic', '../')}<span>${esc(l)}</span></button>`).join('')}</div>`).join('')}</div>`, { wide: true });
+  panel.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ip]');
+    if (!b) return;
+    close();
+    done(b.dataset.ip!);
+  });
+}
+/** add games to a hand-picked carousel: tiles with a search; tap several, then add them in one go */
+function pickGames(all: GameEntry[], have: string[], done: (ids: string[]) => void) {
+  const picked: string[] = [];
+  const left = all.filter((g) => !have.includes(g.id));
+  const { panel, close } = modal(`<span class="kicker">Hand-picked carousel</span><h3>Add games</h3>
+    <input type="search" class="gp-q" placeholder="Search games" data-gp-q autofocus>
+    <div class="gp-grid" data-gp-grid>${left.map((g) => `<button type="button" class="gp-t" data-gp="${esc(g.id)}" data-name="${esc(g.name.toLowerCase())}" aria-pressed="false"><img src="../art/${esc(g.id)}/tile.png" alt="" onerror="this.onerror=null;this.src='../art/${esc(g.id)}/thumb.jpg'"><span>${esc(g.name)}</span><i class="gp-ok" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>`).join('') || '<p class="muted">Every game is already in this carousel.</p>'}</div>
+    <div class="row-btns"><button type="button" class="btn ghost sm" data-x>Cancel</button><button type="button" class="btn gold sm" data-go disabled>Add games</button></div>`, { wide: true });
+  const go = panel.querySelector<HTMLButtonElement>('[data-go]')!;
+  panel.querySelector('[data-x]')!.addEventListener('click', close);
+  panel.querySelector<HTMLInputElement>('[data-gp-q]')!.addEventListener('input', (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    panel.querySelectorAll<HTMLElement>('[data-gp]').forEach((t) => (t.hidden = !!q && !t.dataset.name!.includes(q)));
+  });
+  panel.querySelector('[data-gp-grid]')!.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-gp]');
+    if (!t) return;
+    const id = t.dataset.gp!, at = picked.indexOf(id);
+    if (at >= 0) picked.splice(at, 1);
+    else picked.push(id);
+    t.setAttribute('aria-pressed', String(at < 0));
+    go.disabled = !picked.length;
+    go.textContent = picked.length ? `Add ${picked.length} game${picked.length === 1 ? '' : 's'}` : 'Add games';
+  });
+  go.addEventListener('click', () => {
+    close();
+    done(picked);
+  });
+}
 const BADGE_OPTS: [string, string][] = [['', 'No badge'], ['game-of-the-week', 'Game of the Week'], ['hot', 'Hot'], ['popular', 'Popular'], ['new', 'New Release']];
 const LINK_VIEWS: [string, string][] = [['start', 'Home'], ['betstacks', 'Bet Stacks'], ['sports', 'Sports'], ['home', 'Casino'], ['theme-table', 'Table Games'], ['originals', 'Originals'], ['slots', 'Slots'], ['scratch', 'Scratch Cards'], ['new', 'New Releases'], ['bonus-buy', 'Bonus Buy'], ['promos', 'Promotions'], ['races', 'Daily Race'], ['tournaments', 'Tournaments'], ['challenges', 'Challenges'], ['vip', 'VIP Club'], ['packs', 'Booster Packs'], ['raffle', 'Weekly Raffle'], ['refer', 'Refer-A-Friend']];
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 8)}`;
@@ -5754,7 +5796,7 @@ async function contentPage() {
     const list = rowGames(r).slice(0, st === 'top10' ? 10 : 20);
     const manual = r.source === 'manual' && w;
     const tileHtml = (g: GameEntry, k: number) => `<div class="cv-t${w ? ' cv-drag' : ''}" ${w ? `data-g="${k}" draggable="true"` : ''}>${st === 'top10' ? `<b class="cv-rank">${k + 1}</b>` : ''}<span class="cv-art" title="${esc(g.name)}"><img src="../art/${esc(g.id)}/tile.png" alt="${esc(g.name)}" data-fb="../art/${esc(g.id)}/thumb.jpg" draggable="false">${manual ? `<button type="button" class="cv-x" data-gdel="${k}" aria-label="Take ${esc(g.name)} out">×</button>` : ''}</span></div>`;
-    const add = manual ? `<label class="cv-t cv-add"><span class="cv-art"><span class="cv-plus">+</span><em>Add a game</em><select data-gadd aria-label="Add a game"><option value=""></option>${live.filter((g) => !(r.games ?? []).includes(g.id)).map((g) => opt(g.id, g.name, '')).join('')}</select></span></label>` : '';
+    const add = manual ? `<button type="button" class="cv-t cv-add" data-gpick><span class="cv-art"><span class="cv-plus">+</span><em>Add games</em></span></button>` : '';
     return `<div class="cv-strip cv-${st}" data-strip="${i}">${list.map(tileHtml).join('')}${add}${!list.length && !manual ? '<span class="muted small">No games match right now, so the lobby hides this carousel.</span>' : ''}</div>
       <p class="muted small cv-note">${r.source === 'manual' ? (w ? 'Drag tiles to change the order. Exactly these games, in this order.' : 'Exactly these games, in this order.') : `Automatic: keeps itself up to date. ${LIVE_SRC[r.source] ?? ''}${w ? ' Drag a tile to set your own order: the carousel then keeps exactly these games.' : ''}`}${st === 'top10' ? ' Only the first ten are shown.' : ''}</p>`;
   };
@@ -5763,7 +5805,7 @@ async function contentPage() {
       <div class="cv-opts">
         <div class="cv-style" role="radiogroup" aria-label="Style">${ROW_STYLES.map(([v, l, hint]) => `<button type="button" role="radio" aria-checked="${styleOf(r) === v}" data-style="${v}" title="${esc(hint)}" ${dis}><i class="cv-ico cv-ico-${v}" aria-hidden="true"></i>${esc(l)}</button>`).join('')}</div>
         <label>Games<select data-f="source" ${dis}>${ROW_SRC.map(([v, l]) => opt(v, l, r.source)).join('')}</select></label>
-        <label>Icon<select data-f="icon" ${dis}>${ROW_ICONS.map((ic) => opt(ic, ic, r.icon)).join('')}</select></label>
+        <label>Icon<button type="button" class="cv-ipick" data-ipick ${dis}>${iconSvg(r.icon, 'cv-ipick-ic', '../')}<span>${esc(rowIconLabel(r.icon))}</span><svg class="cv-ipick-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></label>
       </div>
       ${preview(r, i)}
     </div>`).join('');
@@ -5833,6 +5875,8 @@ async function contentPage() {
       if (t.closest('[data-gup]')) { move(gk('data-gup'), gk('data-gup') - 1, r.games!); return redraw(k); }
       if (t.closest('[data-gdown]')) { move(gk('data-gdown'), gk('data-gdown') + 1, r.games!); return redraw(k); }
       if (t.closest('[data-gdel]')) { r.games!.splice(gk('data-gdel'), 1); return redraw(k); }
+      if (t.closest('[data-gpick]')) return pickGames(live, r.games ?? [], (ids) => { r.games = [...(r.games ?? []), ...ids]; redraw(k); });
+      if (t.closest('[data-ipick]')) return pickRowIcon(r.icon, (ic) => { r.icon = ic; redraw(k); });
     });
     // games within a carousel: dragged into a new order, live (an automatic carousel becomes a hand-picked one)
     sortableTiles(form, (strip, order) => {
@@ -5905,7 +5949,6 @@ async function contentPage() {
       if (!item || !list) return;
       const it = list[Number(item.dataset.i)] as Record<string, unknown>;
       if (t.matches('[data-on]')) { it.on = (t as HTMLInputElement).checked; return redraw(k); }
-      if (t.matches('[data-gadd]') && t.value) { (it.games as string[] | undefined)?.push(t.value) ?? (it.games = [t.value]); return redraw(k); }
       const f = t.dataset.f;
       if (!f) return;
       if (f === 'kind') {
@@ -7193,8 +7236,8 @@ async function heroPage() {
       <span class="ct-grip" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
       ${x.kind === 'block'
         ? `<div class="hs-t"><b>${esc(BLOCKS[x.id]?.[0] ?? x.id)}</b><span class="muted small">${esc(BLOCKS[x.id]?.[1] ?? '')}</span></div>`
-        : `<div class="hs-t"><input class="hs-title" data-hs-title="${i}" value="${esc(x.row.title)}" maxlength="40" ${ro}><span class="hs-meta"><select data-hs-src="${i}" ${w ? '' : 'disabled'}>${SRC.map(([v, l]) => `<option value="${v}" ${v === x.row.source ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-hs-style="${i}" ${w ? '' : 'disabled'}>${ROW_STYLES.map(([v, l]) => `<option value="${v}" ${(x.row.style ?? (x.row.source === 'top10' ? 'top10' : 'standard')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${x.row.source === 'manual' && w ? `<select data-hs-add="${i}"><option value="">+ Add a game</option>${liveG.filter((g) => !(x.row.games ?? []).includes(g.id)).map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : ''}</span>
-            ${thumbs(x.row, i)}${x.row.source === 'manual' && !(x.row.games ?? []).length ? '<span class="muted small">Add games with “+ Add a game”</span>' : w ? '<span class="muted small hs-hint">Drag games to change their order.</span>' : ''}</div>`}
+        : `<div class="hs-t"><input class="hs-title" data-hs-title="${i}" value="${esc(x.row.title)}" maxlength="40" ${ro}><span class="hs-meta"><select data-hs-src="${i}" ${w ? '' : 'disabled'}>${SRC.map(([v, l]) => `<option value="${v}" ${v === x.row.source ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-hs-style="${i}" ${w ? '' : 'disabled'}>${ROW_STYLES.map(([v, l]) => `<option value="${v}" ${(x.row.style ?? (x.row.source === 'top10' ? 'top10' : 'standard')) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" class="cv-ipick hs-ipick" data-hs-icon="${i}" title="Carousel icon" ${w ? '' : 'disabled'}>${iconSvg(x.row.icon, 'cv-ipick-ic', '../')}<span>${esc(rowIconLabel(x.row.icon))}</span></button>${x.row.source === 'manual' && w ? `<button type="button" class="btn ghost sm" data-hs-pick="${i}">+ Add games</button>` : ''}</span>
+            ${thumbs(x.row, i)}${x.row.source === 'manual' && !(x.row.games ?? []).length ? '<span class="muted small">Add games with “+ Add games”</span>' : w ? '<span class="muted small hs-hint">Drag games to change their order.</span>' : ''}</div>`}
       <div class="hs-acts"><label class="tgl"><input type="checkbox" data-hs-on="${i}" ${(x.kind === 'block' ? x.on : x.row.on) ? 'checked' : ''} ${w ? '' : 'disabled'}><span>${(x.kind === 'block' ? x.on : x.row.on) ? 'Shown' : 'Hidden'}</span></label>${w ? `<button class="btn ghost xs" data-hs-up="${i}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost xs" data-hs-down="${i}" ${i < secs.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>${x.kind === 'row' ? `<button class="btn ghost xs" data-hs-del="${i}">Remove</button>` : ''}` : ''}</div>
     </div>`).join('');
   $('[data-page]').insertAdjacentHTML('beforeend', `<div class="card hs-card"><div class="card-h"><h2>Under the hero, top to bottom</h2>${w ? '<span class="row-btns"><span class="muted small" data-hs-state>Saved</span><button class="btn ghost sm" data-hs-addrow>+ Carousel</button><button class="btn gold sm" data-hs-save disabled>Save order</button></span>' : ''}</div>
@@ -7218,7 +7261,13 @@ async function heroPage() {
     if (t.closest('[data-hs-up]')) mv(n('data-hs-up'), n('data-hs-up') - 1);
     else if (t.closest('[data-hs-down]')) mv(n('data-hs-down'), n('data-hs-down') + 1);
     else if (t.closest('[data-hs-del]')) (secs.splice(n('data-hs-del'), 1), redraw());
-    else if (t.closest('[data-hs-gdel]')) {
+    else if (t.closest('[data-hs-icon]')) {
+      const x = secs[n('data-hs-icon')];
+      if (x?.kind === 'row') pickRowIcon(x.row.icon, (ic) => ((x.row.icon = ic), redraw()));
+    } else if (t.closest('[data-hs-pick]')) {
+      const x = secs[n('data-hs-pick')];
+      if (x?.kind === 'row') pickGames(liveG, x.row.games ?? [], (ids) => ((x.row.games = [...(x.row.games ?? []), ...ids]), redraw()));
+    } else if (t.closest('[data-hs-gdel]')) {
       const [si, gk] = (t.closest<HTMLElement>('[data-hs-gdel]')!.dataset.hsGdel ?? '').split(':').map(Number);
       const x = secs[si!];
       if (x?.kind === 'row') { const id = shownOf(x.row)[gk!]?.id; x.row.games = (x.row.games ?? []).filter((g) => g !== id); redraw(); }
