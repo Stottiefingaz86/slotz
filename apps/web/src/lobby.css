@@ -1390,7 +1390,7 @@ body.lobby { touch-action: manipulation; -webkit-tap-highlight-color: transparen
   body.rail .sn-cluster .sn-btn:hover { color: #e8ecf0; background: rgba(255, 255, 255, 0.05); }
   body.rail .sn-cluster .sn-btn.on { background: #e8ecf0; color: #12161a; }
   body.rail .sn-cluster .sn-btn .ic { width: 22px; height: 22px; }
-  body.rail .sn-list .sn-row[data-nav-casino], body.rail .sn-list .sn-row[data-nav-promos], body.rail .sn-list .sn-row[data-view="home"] { display: none; }
+  body.rail .sn-list .sn-row[data-nav-casino], body.rail .sn-list .sn-row[data-nav-promos], body.rail .sn-list .sn-row[data-view="home"], body.rail .sn-list .sn-row[data-view="sports"] { display: none; }
 }
 
 /* ---- All Promotions: picture on top, title, line, when it ends */
@@ -1878,7 +1878,7 @@ body.lobby select option { background: #1a1f24; color: #e8ecf0; }
   .side .sn-cluster .sn-bl { display: none; }
   .side .sn-label, body.rail .side .sn-label { margin: 10px 0 !important; padding: 0 !important; width: 28px; height: 1px; min-height: 0; background: rgba(240, 242, 244, 0.12); }
   .side .sn-list > .sn-label:first-child { display: none; }
-  .side .sn-list .sn-row[data-nav-casino], .side .sn-list .sn-row[data-nav-promos], .side .sn-list .sn-row[data-view="home"] { display: none; }
+  .side .sn-list .sn-row[data-nav-casino], .side .sn-list .sn-row[data-nav-promos], .side .sn-list .sn-row[data-view="home"], .side .sn-list .sn-row[data-view="sports"] { display: none; }
 }
 @media (min-width: 1001px) { body.rail .sn-list > .sn-label:first-child { display: none; } }
 .nt.new { background: #262d34; }
