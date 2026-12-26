@@ -3845,7 +3845,7 @@ function boostOpen(id: string) {
         <div class="ob-art-c"><span class="ob-sticker">${stickerBolt()}${live ? `${boostKindL(b)} supercharged` : `${boostKindL(b)} · coming up`}</span><b class="vmx-big">${esc(b.name)}</b><span class="bsp-clock">${svg('clock')}<span data-bst-t="${esc(b.id)}">${boostWhen(b)}</span></span></div></div>
       <div class="ob">
         <p class="ob-sub">${esc(boostLine(b))}${b.games.length > 1 ? `: ${esc(b.games.map((x) => x.name).join(', '))}` : ''}.</p>
-        <div class="bsp-time"><span>${live ? `Ends at ${hhmm(b.endsAt)}` : `${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}`}</span><b data-bst-t="${esc(b.id)}">${boostWhen(b)}</b><i class="bsp-bar"><i data-bst-bar="${esc(b.id)}" style="width:${100 - boostDone(b)}%"></i></i></div>
+        <div class="bsp-time"><span>${live ? `Ends at ${hhmm(b.endsAt)}` : `${hhmm(b.startsAt)} to ${hhmm(b.endsAt)}`}</span><b data-bst-t="${esc(b.id)}">${boostWhen(b)}</b>${live ? `<i class="bsp-bar"><i data-bst-bar="${esc(b.id)}" style="width:${100 - boostDone(b)}%"></i></i>` : ''}</div>
         <button class="ob-go" data-bst-go>${one ? `Play ${esc(one.name)}` : 'Play now'}</button><button class="ob-ghost" data-bst-no>Close</button>
       </div></div>`, { sheet: true });
   panel.classList.add('ob-panel', 'ob-panel-spins', 'bsp-panel');
