@@ -42,7 +42,7 @@ import { initFeed } from './feedui.js';
 import { current as raceNow, homeCard as raceHome, initRace, load as loadRace, navCard as raceNav, open as openRace, page as racePage } from './raceui.js';
 import { card as tourCard, gameBlock as tourBlock, homeCard as tourHome, initTours, tours, load as loadTours, page as tourPage, strip as tourStrip } from './tours.js';
 import { checkCode, newSecret, otpauth } from './totp.js';
-import { drawTag as raffleTag, initRaffle, load as loadRaffle, openDraw as openRaffleDraw, page as rafflePage, nudge as raffleNudge } from './raffle.js';
+import { drawTag as raffleTag, drawToday as raffleToday, initRaffle, load as loadRaffle, openDraw as openRaffleDraw, page as rafflePage, nudge as raffleNudge } from './raffle.js';
 import { sfx } from '../../../packages/shell/src/sfx.js';
 import fireConfetti from 'canvas-confetti';
 import { BRAND_KEY, GAME_BRAND_KEY, applyBrand, type Brand } from '../../../packages/platform/src/brand.js';
@@ -2669,16 +2669,34 @@ function sportsBanners() {
       <span class="gbn-pop" aria-hidden="true">${svg('popout')}</span></article>`)
     .join('');
 }
+/** draw day: a banner on Home, Casino and Sports saying the raffle is drawn today, with the time to the draw (it opens the
+ *  raffle page; in the last five minutes it opens the live draw). It takes the usual raffle banner's place */
+let rfDayShown = false;
+function raffleDayBanner() {
+  const r = raffleToday();
+  rfDayShown = !!r;
+  if (!r) return '';
+  const live = r.left <= 5 * 60_000;
+  const tonight = new Date(r.drawAt).getHours() >= 17;
+  return `<article class="gbn-card gbn-boost bst-card k-raffle" ${live ? 'data-rf-watch' : 'data-view="raffle"'} tabindex="0" aria-label="Weekly Raffle: ${esc(r.prize)}, drawn today at ${hhmm(r.drawAt)}">
+    <img class="gbn-art" src="art/banners/raffle.jpg?v=4" alt="" decoding="async"><i class="bst-shade" aria-hidden="true"></i>
+    <div class="bst-copy"><span class="ob-sticker">${svg('ticket')}Raffle · drawn today</span>
+      <b class="bst-title">${esc(r.prize)} drawn ${tonight ? 'tonight' : 'today'}</b>
+      <span class="bsp-clock">${svg('clock')}<span>${live ? 'Drawing in' : `${hhmm(r.drawAt)} · in`} <b data-rf-cdt>${esc(r.cd)}</b></span></span></div></article>`;
+}
+/** the back office's own raffle banner steps aside on draw day (the draw-day banner says it better) */
+const notRaffle = (b: Banner) => !(rfDayShown && b.kind === 'custom' && (b.id === 'raffle' || b.link === 'view:raffle'));
 function renderPromos() {
   bannerKey = state.view === 'start' ? 'home' : isSports(state.view) ? 'sports' : 'casino';
   if (bannerKey === 'sports') {
     $('[data-promos]').hidden = false;
-    return paintBanners(betStacksBanner() + sportsBanners());
+    return paintBanners(betStacksBanner() + raffleDayBanner() + sportsBanners());
   }
   const set = (bannerKey === 'home' ? (content.homeBanners ?? HOME_BANNERS) : content.casinoBanners)?.map((b) => welcomeBanner(b.kind === 'game' && b.badge === 'game-of-the-week' ? { ...b, gameId: gotwId() } : b));
   if (set) {
-    $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length;
-    return paintBanners(boostBanners() + (bannerKey === 'home' && sbOpen() ? betStacksBanner() : '') + set.filter((b) => b.on).map(bannerCard).join(''));
+    const rday = raffleDayBanner();
+    $('[data-promos]').hidden = !set.some((b) => b.on) && !boostsNow().length && !rday;
+    return paintBanners(rday + boostBanners() + (bannerKey === 'home' && sbOpen() ? betStacksBanner() : '') + set.filter((b) => b.on && notRaffle(b)).map(bannerCard).join(''));
   }
   $('[data-promos]').hidden = false;
   // the automatic banners: games, never scratch cards (they have their own row)
@@ -2708,7 +2726,7 @@ function renderPromos() {
   const pool = open ? `$${Math.max(open.poolUsd, open.guaranteeUsd).toLocaleString('en-US')}` : '';
   const tour = open && art ? bannerCard({ id: 'tour-now', on: true, kind: 'custom', title: open.name, sub: `${pool} prize pool · ${open.kind === 'freeroll' ? 'free to enter' : `$${open.entryUsd} to enter`}${open.state === 'live' ? ' · playing now' : ''}`, image: art, cta: open.kind === 'freeroll' ? 'Join for free' : 'Join the tournament', link: 'view:tournaments', badge: open.state === 'live' ? 'hot' : undefined }) : '';
   if (!tours()?.length) void loadTours().then(() => tours()?.length && renderPromos()).catch(() => undefined);
-  paintBanners(boostBanners() + tour + list.map(card).join(''));
+  paintBanners(raffleDayBanner() + boostBanners() + tour + list.map(card).join(''));
 }
 // the theme cards' foil follows the pointer, like the banners'
 document.addEventListener('pointermove', (e) => {
@@ -6805,6 +6823,8 @@ async function boot() {
       }
     },
     changed: () => {
+      // draw day starting or ending: the banners catch up
+      if (!!raffleToday() !== rfDayShown && !current && !state.q) renderPromos();
       if (state.view === 'raffle' && !state.q) renderContent();
       else if (state.view === 'promos' && !state.q) renderContent();
     },

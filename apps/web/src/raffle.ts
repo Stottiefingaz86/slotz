@@ -709,3 +709,10 @@ export function page() {
 
 /** the side nav and promo cards: when the next draw is */
 export const drawTag = () => (info ? whenShort(info.draw.drawAt) : '');
+/** draw day: this week's draw happens today (and hasn't been drawn yet), for the banner on Home, Casino and Sports */
+export function drawToday(now = Date.now()) {
+  if (!info?.enabled) return null;
+  const d = info.draw;
+  if (d.status !== 'open' || new Date(d.drawAt).toDateString() !== new Date(now).toDateString()) return null;
+  return { prize: usdK(d.prizeUsd), each: usd(d.eachUsd), winners: d.winners, drawAt: d.drawAt, left: d.drawAt - now, cd: shortLeft(d.drawAt - now) };
+}
