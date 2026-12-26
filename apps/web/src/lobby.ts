@@ -2963,16 +2963,18 @@ function renderRewards() {
   const rbReady = !!rb && rb.amount > 0;
   const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
   // a rakeback boost running now: the boosted rate, the usual one struck through, and how long it lasts
-  const rbx = rakebackBoost();
+  // a rakeback boost takes the card over, from a day before it starts: before it starts the clock counts down to the start
+  const rbx = rakebackBoostSoon();
+  const rbLive = !!rbx && boostLive(rbx);
   const rbBoost = '';
   // every boost running now (or starting soon) gets a row of its own: what it is, a clock ticking down, and (i)
   // (a running rakeback boost is on the rakeback card itself, so it gets no row of its own)
-  const bRows = boostsSoon().filter((b) => !(b.kind === 'rakeback' && rbx && b.id === rbx.id)).map((b) => {
+  const bRows = boostsSoon().filter((b) => b.kind !== 'rakeback').map((b) => {
     const live = boostLive(b);
     return `<div class="rw-row rw-bst${live ? ' on' : ''}"><span class="rw-ic bst-ic">${foilBolt()}</span><div class="rw-t"><b>X${b.x} ${boostKindL(b)}</b><small>${esc(b.name)}${live ? '' : ` · starts ${hhmm(b.startsAt)}`}</small></div><span class="bst-clock" data-bst-clock="${esc(b.id)}">${boostClock(b)}</span><button class="bst-info" data-boost-open="${esc(b.id)}" aria-label="About ${esc(b.name)}">${svg('info')}</button></div>`;
   }).join('');
   // supercharged: the card turns holographic, lightning crackles behind it, and the time left counts down
-  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${rbx ? foilBolt() : svg('holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock"><i>X${rbx.x}</i>${svg('clock')}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
+  pop.innerHTML = `${GRIP}${tabs}<div class="rw-hero${rbx ? ' boosted' : ''}"${rbx ? ` data-boost-open="${esc(rbx.id)}" data-storm="1"` : ''}><span class="rw-hero-ic">${rbx ? foilBolt() : svg('holdwin')}</span><div class="rw-hero-t"><b>${((rate * (rbx?.x ?? 1)) * 100).toFixed(1)}% Rakeback${rbx ? ` <s>${(rate * 100).toFixed(1)}%</s>` : ''}</b><small>${rbReady ? `<strong class="rw-amt">${rbAmt}</strong> ready to claim` : rbx ? `${esc(rbx.name)}${rbLive ? '' : ` · starts ${hhmm(rbx.startsAt)}`}` : `${vip && vip.level.index > 0 ? `${esc(vip.level.name)} · ` : ''}Back on every bet, claim any time`}</small>${rbx ? `<span class="rw-hero-clock${rbLive ? '' : ' soon'}"><i>X${rbx.x}</i>${svg('clock')}${rbLive ? '' : '<em>in</em>'}<span data-bst-clock="${esc(rbx.id)}">${boostClock(rbx)}</span></span>` : ''}${rbBoost}</div>${rbReady ? `<button class="btn-claim" data-claim="rakeback" ${fun ? 'disabled' : ''}>Claim</button>` : ''}</div>
     ${bRows ? `<div class="rw-list rw-bsts">${bRows}</div>` : ''}<div class="rw-list">${rewardsCache
       // the level-up row only shows once there is a level-up bonus to take (until the VIP Club is back)
       .filter((r) => r.id !== 'rakeback' && (r.id !== 'level-up' || LOYALTY_UI || r.amount > 0))
@@ -3552,6 +3554,10 @@ const boostLive = (b: LobbyBoost, now = Date.now()) => b.startsAt <= now && now 
 function rakebackBoost(now = Date.now()) {
   return boostsNow(now).filter((b) => b.kind === 'rakeback' && boostLive(b, now)).sort((a, z) => z.x - a.x)[0] ?? null;
 }
+/** the rakeback boost that takes over the Rewards card and the gift button: the one running now, else the next one within a day */
+function rakebackBoostSoon(now = Date.now()) {
+  return rakebackBoost(now) ?? boostsSoon(now).filter((b) => b.kind === 'rakeback').sort((a, z) => a.startsAt - z.startsAt)[0] ?? null;
+}
 /** the art behind a boost: one game's own art when it's on that game, else the rakeback coins or the VIP cards */
 function boostArt(b: LobbyBoost) {
   const g = b.games.length === 1 ? byId(b.games[0]!.id) : undefined;
@@ -3905,7 +3911,8 @@ function boostTick(force = false) {
     if (b) el.textContent = boostWhen(b, now);
   });
   // the Rewards (gift) button: while a boost runs it shows a bolt and the time left, with a little storm in it
-  const on = list.filter((b) => boostLive(b, now)).sort((a, z) => z.x - a.x)[0];
+  const on = list.filter((b) => boostLive(b, now)).sort((a, z) => z.x - a.x)[0] ?? rakebackBoostSoon(now) ?? undefined;
+  const onLive = !!on && boostLive(on, now);
   document.querySelectorAll<HTMLElement>('.hg-btn.gift[data-rewards]').forEach((g) => {
     let tag = g.querySelector<HTMLElement>('.gift-bst');
     if (!on) {
@@ -3923,7 +3930,8 @@ function boostTick(force = false) {
       tag = g.querySelector<HTMLElement>('.gift-bst')!;
       g.classList.add('boosted');
     }
-    tag.querySelector('b')!.textContent = boostLeft(on.endsAt - now);
+    tag.querySelector('b')!.textContent = onLive ? boostLeft(on.endsAt - now) : `in ${boostLeft(on.startsAt - now)}`;
+    g.classList.toggle('soon', !onLive);
     g.setAttribute('aria-label', `Rewards. ${on.name}: ${boostLine(on)}, ${boostWhen(on, now)}`);
   });
   // the phone's Rewards button (bottom bar): no room for the clock, so a small holographic bolt on the gift

@@ -5872,6 +5872,7 @@ body:has(.modal) .xr-alert { display: none !important; }
 .rw-hero.boosted s { -webkit-text-fill-color: var(--text-2); }
 .rw-hero-clock { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border-radius: 9px; background: rgba(10, 12, 15, .5); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; flex: none; }
 .rw-hero-clock .ic { width: 15px; height: 15px; }
+.rw-hero-clock em { font-style: normal; font-weight: 700; color: var(--text-2); margin-right: -2px; }
 .rw-zap { position: absolute; inset: 0; z-index: 0; opacity: .55; }
 .rw-zap .bst-zapc { left: 0; top: 0; width: 100%; height: 100%; }
 /* the banner's timer: the same glass chip as the pop-up's */

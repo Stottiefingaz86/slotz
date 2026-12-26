@@ -571,6 +571,10 @@ describe('boosts and deep dives', () => {
     await expect(p.saveLevelBoost({ name: 'Too long', kind: 'rakeback', x: 2, from: sat, to: sat + 2 * 86_400_000, repeat: 'daily' }, 'boss')).rejects.toThrow(/before the next one/);
     const rb = await p.saveLevelBoost({ name: 'Saturday rakeback hour', kind: 'rakeback', x: 2, from: sat, to: sat + 3_600_000, repeat: 'weekly', games: ['dice'] }, 'boss');
     expect(rb.games).toBeUndefined();
+    // only one rakeback boost at a time: a daily one would clash with the Saturday hour; a VIP progress one at the same time is fine
+    await expect(p.saveLevelBoost({ name: 'Daily rakeback', kind: 'rakeback', x: 1.5, from: sat - 86_400_000 + 1_800_000, to: sat - 86_400_000 + 5_400_000, repeat: 'daily' }, 'boss')).rejects.toThrow(/Only one rakeback boost/);
+    await expect(p.saveLevelBoost({ name: 'Sunday rakeback', kind: 'rakeback', x: 3, from: sat + 86_400_000, to: sat + 86_400_000 + 3_600_000 }, 'boss')).resolves.toBeTruthy();
+    await expect(p.saveLevelBoost({ ...rb, x: 3 }, 'boss')).resolves.toBeTruthy(); // editing itself is not a clash
     const dd = await p.deepDive('avgDeposit', 30);
     expect(dd.label).toBe('Average deposit');
     expect(dd.series.length).toBe(30);

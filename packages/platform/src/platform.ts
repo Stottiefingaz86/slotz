@@ -441,6 +441,23 @@ export function boostWindow(b: { from: number; to: number; repeat?: 'none' | 'da
   return { startsAt: start, endsAt: start + dur };
 }
 
+/** whether two boosts ever run at the same time (looking from `at` over the next year): only one boost of a kind can be on */
+export function boostsOverlap(a: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }, b: typeof a, at: number) {
+  const wins = (x: typeof a) => {
+    const out: { startsAt: number; endsAt: number }[] = [];
+    let t = at;
+    for (let k = 0; k < 400; k++) {
+      const w = boostWindow(x, t);
+      if (!w || w.startsAt > at + 366 * DAY) break;
+      out.push(w);
+      t = w.endsAt + 1;
+    }
+    return out;
+  };
+  const wb = wins(b);
+  return wins(a).find((x) => wb.some((y) => x.startsAt < y.endsAt && y.startsAt < x.endsAt)) ?? null;
+}
+
 /** the windows a boost has run so far (started before `at`), newest last; at most the last `max` */
 export function boostRuns(b: { from: number; to: number; repeat?: 'none' | 'daily' | 'weekly' | 'biweekly'; until?: number }, at: number, max = 26) {
   const dur = b.to - b.from;
@@ -12001,6 +12018,12 @@ export class Platform {
     if (!until) delete b.until;
     if (!segId) delete b.segmentId;
     if (!gamesSel.length) delete b.games;
+    // one boost of a kind at a time: a second rakeback boost can't run while another is on
+    for (const o of list) {
+      if (o.id === b.id || o.kind !== b.kind) continue;
+      const clash = boostsOverlap(b, o, this.now());
+      if (clash) throw new PlatformError('BAD_REQUEST', `Only one ${kind === 'rakeback' ? 'rakeback' : kind === 'levelUp' ? 'level-up' : 'VIP progress'} boost can be on at a time: this one overlaps "${o.name}" (${new Date(clash.startsAt).toISOString().slice(0, 16).replace('T', ' ')} UTC). Change the times, or delete that boost first`);
+    }
     if (i >= 0) list[i] = b;
     else list.push(b);
     await this.store.put('settings', { ...cur, levelBoosts: list.filter((z) => (z.repeat && z.repeat !== 'none' ? (z.until ?? Infinity) : z.to) > this.now() - 90 * 86_400_000), id: 'global' });
