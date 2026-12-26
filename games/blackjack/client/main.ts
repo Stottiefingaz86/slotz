@@ -511,7 +511,7 @@ const RESULT: Record<string, string> = { blackjack: 'Blackjack', win: 'Win', pus
 function renderHistory() {
   $('[data-hist]').innerHTML = st.done.slice(0, 6).map((d, i) => {
     const x = d.returned / Math.max(1, d.staked);
-    const cls = d.result === 'blackjack' ? 'bj' : d.returned > d.staked ? 'won' : d.returned === d.staked && d.returned > 0 ? 'push' : 'lost';
+    const cls = d.result === 'blackjack' ? 'hbj' : d.returned > d.staked ? 'won' : d.returned === d.staked && d.returned > 0 ? 'push' : 'lost';
     const label = d.result === 'blackjack' ? 'BJ' : `${x === 0 ? '0' : x.toFixed(2).replace(/\.00$/, '')}×`;
     return `<span class="chip ${cls}${i === 0 ? ' new' : ''}" title="Round ${d.nonce}">${label}</span>`;
   }).join('');

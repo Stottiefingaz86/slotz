@@ -166,7 +166,7 @@ input { font: inherit; color: var(--sm-text); }
 .recent { position: absolute; left: 14px; top: 14px; display: flex; gap: 6px; }
 .recent .chip { position: static; --s: auto; width: 56px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-weight: 800; font-size: 12.5px; box-shadow: none; background: rgba(255,255,255,.06); color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; }
 .recent .chip.won { background: #f4f6fa; color: #0f1420; }
-.recent .chip.bj { background: #3fd07a; color: #062514; }
+.recent .chip.hbj { background: #3fd07a; color: #062514; }
 .recent .chip.push { background: rgba(255,255,255,.14); color: #dfe4ec; }
 .recent .chip.new { animation: chip-in .35s cubic-bezier(.2,1.4,.4,1); }
 @keyframes chip-in { from { transform: scale(.6); opacity: 0; } }
