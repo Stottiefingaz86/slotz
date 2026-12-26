@@ -370,7 +370,7 @@ export function cardHtml() {
   const sub = !m ? 'A reward every day' : n ? `${n} reward${n > 1 ? 's' : ''} ready to claim` : today?.state === 'claimed' ? 'Done today · back tomorrow' : `Today: ${today?.reward ? rewardText(today.reward) : ''}`;
   const pips = (m?.days ?? Array.from({ length: 7 }, () => ({ state: 'locked' }))).map((d, i) => `<i class="p-${d.state}${m && i === m.today ? ' now' : ''}"></i>`).join('');
   return `<button class="sn-mission" data-missions data-tip="Daily Missions" aria-label="Daily Missions">
-    <span class="snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-tix" aria-hidden="true"></i>${n ? `<b class="snm-dot">${n}</b>` : ''}</span>
+    <span class="snm-icw"><span class="snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-tix" aria-hidden="true"></i></span>${n ? `<b class="snm-dot">${n}</b>` : ''}</span>
     <span class="snm-t"><b>Daily Missions</b><small>${esc(sub)}</small><span class="snm-pips">${pips}</span></span>
   </button>`;
 }

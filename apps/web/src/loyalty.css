@@ -350,9 +350,9 @@ body.page-vip .vp { padding-top: 20px; }
 
 /* collapsed side nav: Missions is a plain icon like its neighbours, with a dot when something is ready */
 body.rail .sn-mission .snm-ic, .side .sn-mission .snm-ic { }
-body.rail .sn-mission .snm-dot { top: 4px; right: 4px; min-width: 9px; height: 9px; padding: 0; font-size: 0; }
+body.rail .sn-mission .snm-dot { top: 0; right: 0; min-width: 11px; height: 11px; padding: 0; font-size: 0; box-shadow: 0 0 0 2px var(--bg, #13161a); }
 @media (max-width: 1099px) and (min-width: 768px) {
-  .side .sn-mission .snm-dot { top: 4px; right: 4px; min-width: 9px; height: 9px; padding: 0; font-size: 0; }
+  .side .sn-mission .snm-dot { top: 0; right: 0; min-width: 11px; height: 11px; padding: 0; font-size: 0; box-shadow: 0 0 0 2px var(--bg, #13161a); }
 }
 
 /* ---------------------------------------------------------------- side nav widgets (Missions, VIP): clean, rounded, a shimmer on the icon */
@@ -363,6 +363,9 @@ body.rail .sn-mission .snm-dot { top: 4px; right: 4px; min-width: 9px; height: 9
 .sn-mission .snm-ic::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -80%; width: 50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent); transform: skewX(-18deg); animation: ic-shine 3.4s ease-in-out infinite; }
 @keyframes ic-shine { 0%, 60% { left: -80%; } 100% { left: 140%; } }
 .sn-mission .snm-dot { z-index: 2; }
+/* the ready dot sits on the icon's corner, outside the round foil (which crops what's inside it) */
+.snm-icw { position: relative; display: grid; flex: none; }
+.sn-mission .snm-icw > .snm-dot { position: absolute; }
 .snm-t b { font-style: normal; font-size: 15px; text-shadow: none; }
 .snm-t small { color: rgba(240, 242, 244, 0.75); }
 .snm-pips { gap: 5px; margin-top: 7px; max-width: 140px; }

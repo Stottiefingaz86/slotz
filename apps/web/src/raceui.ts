@@ -122,7 +122,7 @@ export function navCard() {
   const sub = !r ? 'Daily race' : r.me.rank ? `${ord(r.me.rank)} · ${short(r.me.wageredUsd)} wagered` : 'Your first bet enters you';
   const left = r ? parts(r.endsAt - Date.now()) : null;
   return `<button class="sn-mission sn-race" data-race data-tip="Daily Race" aria-label="Daily Race">
-    <span class="snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-flag" aria-hidden="true"></i>${r?.yesterday.prizeUsd && !r.yesterday.claimed ? '<b class="snm-dot">1</b>' : ''}</span>
+    <span class="snm-icw"><span class="snm-ic foil t-none"><i class="fl-holo" aria-hidden="true"></i><i class="fl-glare" aria-hidden="true"></i><i class="snm-flag" aria-hidden="true"></i></span>${r?.yesterday.prizeUsd && !r.yesterday.claimed ? '<b class="snm-dot">1</b>' : ''}</span>
     <span class="snm-t"><b>${c.esc(r?.name ?? '$25k Race')}</b><small>${c.esc(sub)}</small><span class="snm-clock">${c.svg('recent')}<em data-rc-left>${left ? (left.h ? `${left.h}h ${pad(left.m)}m` : `${left.m}m ${pad(left.s)}s`) : ''}</em> left</span></span>
   </button>`;
 }
