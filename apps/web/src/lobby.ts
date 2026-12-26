@@ -2981,8 +2981,8 @@ function renderRewards() {
   const rbReady = !!rb && rb.amount > 0;
   const rbAmt = rb ? `$${money(rb.amount, state.currency).replace(` ${state.currency}`, '')}` : '';
   // a rakeback boost running now: the boosted rate, the usual one struck through, and how long it lasts
-  // a rakeback boost takes the card over, from a day before it starts: before it starts the clock counts down to the start
-  const rbx = rakebackBoostSoon();
+  // a rakeback boost takes the card over while it runs (before it starts it shows nowhere in Rewards: one card, never two)
+  const rbx = rakebackBoost();
   const rbLive = !!rbx && boostLive(rbx);
   const rbBoost = '';
   // every boost running now (or starting soon) gets a row of its own: what it is, a clock ticking down, and (i)
@@ -3572,10 +3572,6 @@ const boostLive = (b: LobbyBoost, now = Date.now()) => b.startsAt <= now && now 
 function rakebackBoost(now = Date.now()) {
   return boostsNow(now).filter((b) => b.kind === 'rakeback' && boostLive(b, now)).sort((a, z) => z.x - a.x)[0] ?? null;
 }
-/** the rakeback boost that takes over the Rewards card and the gift button: the one running now, else the next one within a day */
-function rakebackBoostSoon(now = Date.now()) {
-  return rakebackBoost(now) ?? boostsSoon(now).filter((b) => b.kind === 'rakeback').sort((a, z) => a.startsAt - z.startsAt)[0] ?? null;
-}
 /** the art behind a boost: one game's own art when it's on that game, else the rakeback coins or the VIP cards */
 function boostArt(b: LobbyBoost) {
   const g = b.games.length === 1 ? byId(b.games[0]!.id) : undefined;
@@ -3929,7 +3925,7 @@ function boostTick(force = false) {
     if (b) el.textContent = boostWhen(b, now);
   });
   // the Rewards (gift) button: while a boost runs it shows a bolt and the time left, with a little storm in it
-  const on = list.filter((b) => boostLive(b, now)).sort((a, z) => z.x - a.x)[0] ?? rakebackBoostSoon(now) ?? undefined;
+  const on = list.filter((b) => boostLive(b, now)).sort((a, z) => z.x - a.x)[0];
   const onLive = !!on && boostLive(on, now);
   document.querySelectorAll<HTMLElement>('.hg-btn.gift[data-rewards]').forEach((g) => {
     let tag = g.querySelector<HTMLElement>('.gift-bst');
